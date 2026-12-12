@@ -2,7 +2,7 @@
 version: 2
 
 project:
-  source_roots: [src]
+  source_roots: [.]
   root_packages: [atlassify]
   test_roots: [tests]
 

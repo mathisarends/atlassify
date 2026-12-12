@@ -28,9 +28,10 @@ jobs:
       - run: uv run coverage report --include='*/atlassify/core/*' --fail-under=90
       - run: uv run coverage report --include='*/atlassify/adf/*' --fail-under=90
       - run: uv build
+      # -P keeps the checkout off sys.path, so the tests import the wheel.
       - name: Test installed wheel with minimum dependencies
         if: matrix.python == '3.12'
         run: |
           uv run --no-cache --isolated --no-project --python 3.12 \
             --with dist/*.whl --with 'pydantic==2.12.5' --with 'httpx2[http2]==2.18.1' \
-            --with pytest --with jsonschema python -m pytest
+            --with pytest --with jsonschema python -P -m pytest
