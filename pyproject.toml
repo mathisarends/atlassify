@@ -1,9 +1,9 @@
 [project]
 name = "atlassify"
 version = "0.1.0"
-description = "Typed async Jira and Confluence Cloud clients with multi-tenant OAuth, Markdown, media uploads and agent tools"
+description = "Typed async Jira and Confluence Cloud clients with multi-tenant OAuth, Markdown and media uploads"
 readme = "README.md"
-keywords = ["atlassian", "jira", "confluence", "adf", "oauth2", "asyncio", "pydantic", "agents", "mcp"]
+keywords = ["atlassian", "jira", "confluence", "adf", "oauth2", "asyncio", "pydantic"]
 requires-python = ">=3.12"
 dependencies = [
     "httpx2[http2]>=2.18.1,<3",

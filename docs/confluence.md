@@ -49,6 +49,7 @@ response exposes its original `raw` mapping.
 Constructs a container cannot hold in ADF, such as a heading inside a list
 item, become plain paragraphs. An image turns into its own block: pass
 `media={"cart.png": figure}` to place uploaded files by their Markdown target,
-while http(s) targets become external images. `adf.to_markdown(doc)` renders
-any ADF document, including nodes without a model here such as task lists,
-dates and emoji.
+while http(s) targets become external images. `adf.image_sources(text)` lists
+the targets, so you know which files to upload first. `adf.to_markdown(doc)`
+renders any ADF document, including nodes without a model here such as task
+lists, dates and emoji.

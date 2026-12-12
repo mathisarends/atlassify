@@ -26,11 +26,6 @@ architecture:
       modules: [atlassify.confluence]
       may_depend_on: [core, adf]
       third_party: {default: deny, allow: [httpx2, pydantic]}
-    # Agent tools take the product clients they need, so a Jira-only grant works.
-    tools:
-      modules: [atlassify.tools]
-      may_depend_on: [core, adf, jira, confluence]
-      third_party: {default: deny, allow: [anyio, pydantic]}
     facade:
       modules: [atlassify]
       may_depend_on: [core, adf, jira, confluence]
