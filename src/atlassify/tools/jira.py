@@ -57,8 +57,8 @@ class CreateIssue(ProjectInput):
     dedupe_key: str | None = Field(
         default=None,
         min_length=1,
-        description="Stable identifier of the finding. An open issue created earlier with the "
-        "same key is returned instead of a duplicate.",
+        description="Stable identifier of the reported problem. An open issue created earlier "
+        "with the same key is returned instead of a duplicate.",
     )
 
 
