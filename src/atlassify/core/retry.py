@@ -6,6 +6,7 @@ import anyio
 import httpx2
 
 from .errors import NetworkError, retry_after
+from .multipart import MultipartStream
 from .transport import Transport
 
 
@@ -16,6 +17,7 @@ class RetryPolicy:
     max_attempts: int = 4
     base_delay: float = 0.5  # smelt: ignore[MOD010] -- Public keyword in seconds.
     max_delay: float = 30  # smelt: ignore[MOD010] -- Public keyword in seconds.
+    max_retry_after: float = 60
     sleep: Callable[[float], Awaitable[None]] = anyio.sleep
 
     def __post_init__(self) -> None:
@@ -33,8 +35,9 @@ class RetryPolicy:
     ) -> httpx2.Response:
         if idempotent is None:
             idempotent = request.method in {"GET", "PUT", "DELETE"}
-        # Buffer once so a 429 or OAuth retry can replay multipart bodies as well.
-        await request.aread()
+        # Buffer once so a 429 or OAuth retry can replay the body. Uploads replay from disk.
+        if not isinstance(request.stream, MultipartStream):
+            await request.aread()
         attempt = 1
         while True:
             header = None
@@ -48,8 +51,10 @@ class RetryPolicy:
             else:
                 status = response.status_code
                 retryable = status == 429 or (idempotent and 500 <= status < 600)
-                if not retryable or attempt >= self.max_attempts:
-                    return response
                 header = response.headers.get("Retry-After")
+                # A caller waiting on a tool call is better served by RateLimited than a long sleep.
+                patient = (retry_after(header) or 0) <= self.max_retry_after
+                if not retryable or not patient or attempt >= self.max_attempts:
+                    return response
             await self.sleep(self.delay(attempt, header))
             attempt += 1

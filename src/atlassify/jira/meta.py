@@ -1,5 +1,6 @@
 import re
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
+from datetime import date
 from typing import Any
 
 from ..adf import Doc
@@ -17,6 +18,7 @@ from .models import FieldMeta, IssueCreate, IssueType, IssueUpdate
 
 _ISSUE = "/rest/api/3/issue"
 _OPTION_KEYS = ("id", "value", "name", "key")
+_LISTED = 25
 
 
 class CreateMetaResource:
@@ -44,26 +46,56 @@ class CreateMetaResource:
         return self._pages(project, f"/{segment(issue_type_id)}", "fields", FieldMeta)
 
 
+def _same(value: object) -> object:
+    return value
+
+
+def _document(value: Doc) -> object:
+    return value.model_dump()
+
+
+def _named(value: str) -> object:
+    return {"name": value}
+
+
+def _all_named(values: list[str]) -> object:
+    return [_named(value) for value in values]
+
+
+def _account(value: str) -> object:
+    return {"accountId": value}
+
+
+def _issue(value: str) -> object:
+    return {"key": value}
+
+
+def _day(value: date) -> object:
+    return value.isoformat()
+
+
+_WIRE: dict[str, tuple[str, Callable[[Any], object]]] = {
+    "summary": ("summary", _same),
+    "description": ("description", _document),
+    "labels": ("labels", _same),
+    "priority": ("priority", _named),
+    "assignee_account_id": ("assignee", _account),
+    "parent": ("parent", _issue),
+    "components": ("components", _all_named),
+    "fix_versions": ("fixVersions", _all_named),
+    "due_date": ("duedate", _day),
+}
+
+
 def _system_fields(issue: IssueCreate | IssueUpdate) -> dict[str, Any]:
     updating = isinstance(issue, IssueUpdate)
     fields: dict[str, Any] = {}
-    for key in ("summary", "description", "labels", "priority", "assignee_account_id", "parent"):
-        if updating and key not in issue.model_fields_set:
-            continue
+    for key, (target, wire) in _WIRE.items():
         value = getattr(issue, key)
-        if value is None and not updating:
+        # A create leaves out empty values because the screen may not carry the field.
+        if (key not in issue.model_fields_set) if updating else value in (None, []):
             continue
-        target = "assignee" if key == "assignee_account_id" else key
-        if value is not None:
-            if key == "description":
-                value = value.model_dump()
-            elif key == "assignee_account_id":
-                value = {"accountId": value}
-            elif key == "priority":
-                value = {"name": value}
-            elif key == "parent":
-                value = {"key": value}
-        fields[target] = value
+        fields[target] = wire(value) if value is not None else None
     return fields
 
 
@@ -92,10 +124,15 @@ def _option(meta: FieldMeta, value: object) -> object:
         if is_json_object(value):
             if _matches_option(entry, value):
                 return value
-        elif any(k in entry and str(entry[k]) == str(value) for k in _OPTION_KEYS):
+        elif any(k in entry and _same_text(entry[k], value) for k in _OPTION_KEYS):
             key = next(k for k in _OPTION_KEYS if k in entry)
             return {key: entry[key]}
-    raise ValueError(f"{value!r} is not allowed for {meta.name}")
+    listed = ", ".join(meta.options[:_LISTED])
+    raise ValueError(f"{value!r} is not allowed for {meta.name}. Allowed: {listed}")
+
+
+def _same_text(left: object, right: object) -> bool:
+    return str(left).casefold() == str(right).casefold()
 
 
 def _matches_option(entry: Mapping[object, object], value: Mapping[object, object]) -> bool:
@@ -148,16 +185,16 @@ class FieldResolver:
             )
         return matches[0]
 
-    def custom_id(self, fields: list[FieldMeta], name: str, *, issue_key: str | None = None) -> str:
+    def field_id(self, fields: list[FieldMeta], name: str, *, issue_key: str | None = None) -> str:
+        """Find a screen field, system or custom, by its ID or its display name."""
         matches = [
-            f.field_id
-            for f in fields
-            if is_custom_id(f.field_id)
-            and (f.field_id == name if is_custom_id(name) else f.name.casefold() == name.casefold())
+            f.field_id for f in fields if name in (f.field_id, f.name) or _same_text(f.name, name)
         ]
         if len(matches) != 1:
+            known = ", ".join(sorted(f.name for f in fields)[:_LISTED])
             raise self.invalid(
-                {name: "Unknown or ambiguous custom field for this issue type"}, issue_key=issue_key
+                {name: f"Unknown or ambiguous field for this issue type. Fields: {known}"},
+                issue_key=issue_key,
             )
         return matches[0]
 
@@ -179,7 +216,7 @@ class FieldResolver:
         issue_key: str | None = None,
     ) -> dict[str, Any]:
         for name, value in issue.custom_fields.items():
-            key = self.custom_id(metadata, name, issue_key=issue_key)
+            key = self.field_id(metadata, name, issue_key=issue_key)
             if key in fields:
                 raise self.invalid({name: f"Duplicate field {key}"}, issue_key=issue_key)
             fields[key] = value.model_dump() if isinstance(value, Doc) else value

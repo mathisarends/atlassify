@@ -95,3 +95,39 @@ async def test_children_and_link_header(atl: Atlassian, server: Server) -> None:
     assert server.requests[0].url.params["limit"] == "1"
     assert server.requests[1].url.params["cursor"] == "x+y"
     assert server.requests[2].url.params["cursor"] == "end"
+
+
+async def test_search_and_web_links(atl: Atlassian, server: Server) -> None:
+    hit = {
+        "title": "Report",
+        "excerpt": "Checkout",
+        "url": "/spaces/DOCS/pages/12/Report",
+        "content": {"id": "12", "type": "page"},
+    }
+    server.queue(
+        {"results": [hit], "_links": {"next": "/rest/api/search?cql=x&cursor=abc"}},
+        {"results": []},
+        {**fixture("confluence/page"), "_links": {"webui": "/spaces/DOCS/pages/12/Report"}},
+    )
+    pages = atl.confluence.pages
+    hits = [found async for found in pages.search('type = page AND text ~ "checkout"', limit=1)]
+    assert [(h.title, h.content.id if h.content else None) for h in hits] == [("Report", "12")]
+    assert dict(server.requests[0].url.params) == {
+        "cql": 'type = page AND text ~ "checkout"',
+        "limit": "1",
+    }
+    assert server.requests[1].url.params["cursor"] == "abc"
+    link = "https://example.atlassian.net/wiki/spaces/DOCS/pages/12/Report"
+    assert pages.web_url(hits[0]) == link
+    assert pages.web_url(await pages.get("12")) == link
+    assert server.routes == [("GET", "/wiki/rest/api/search")] * 2 + [("GET", PAGE)]
+
+
+async def test_find_by_exact_title(atl: Atlassian, server: Server) -> None:
+    other = {**fixture("confluence/page"), "id": "13", "title": "Report draft"}
+    server.queue({"results": [other, fixture("confluence/page")]}, {"results": [other]})
+    pages = atl.confluence.pages
+    found = await pages.find("7", "Report")
+    assert found is not None
+    assert found.id == "12"
+    assert await pages.find("7", "Report") is None

@@ -6,3 +6,16 @@
 - Basic API tokens and OAuth 2.0 (3LO) with rotating refresh tokens.
 - Typed ADF documents, issue creation metadata and duplicate checks.
 - Versioned page updates, title-based upsert, remote links, comments and attachments.
+- `OAuthApp` serves many tenants over one pool. Token stores provide a rotation
+  lock, tokens are cached in memory and carry their scopes.
+- `ReauthorizationRequired` and `InsufficientScope` errors. A missing scope no
+  longer triggers a token refresh.
+- API tokens with scopes through `BasicTokenAuth(..., cloud_id=...)`.
+- `Retry-After` is honored up to `RetryPolicy.max_retry_after`.
+- Uploads from bytes or paths that stream from disk, with a longer timeout.
+  Confluence uploads replace files of the same name.
+- Media nodes, `adf.from_markdown` and `adf.to_markdown`.
+- Jira system fields on create, projects, users, transitions, issue links,
+  comment reads and browser links. Confluence space list, CQL search and
+  browser links.
+- `atlassify.tools` with a `Toolkit` of Jira and Confluence tools for agents.

@@ -10,6 +10,10 @@ class Transport(Protocol):
         ...
 
 
+# Uploads override this per request. The httpx default of five seconds is too short for both.
+_DEFAULT_TIMEOUT = httpx2.Timeout(30, connect=10)
+UPLOAD_TIMEOUT = httpx2.Timeout(300, connect=10)
+
 type RequestHook = Callable[[httpx2.Request], Awaitable[None]]
 type ResponseHook = Callable[[httpx2.Response], Awaitable[None]]
 
@@ -23,7 +27,9 @@ class HttpxTransport:
         on_response: ResponseHook | None = None,
     ) -> None:
         self._owns_client = client is None
-        self.client = client if client is not None else httpx2.AsyncClient(http2=True)
+        if client is None:
+            client = httpx2.AsyncClient(http2=True, timeout=_DEFAULT_TIMEOUT)
+        self.client = client
         self._on_request = on_request
         self._on_response = on_response
 

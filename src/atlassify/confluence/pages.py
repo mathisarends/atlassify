@@ -4,7 +4,7 @@ from typing import Any
 from ..adf import Doc
 from ..core import API, Conflict, CursorPaginator, segment
 from ..core import Page as PageData
-from .models import Page, PageCreate, PageUpdate, Space
+from .models import Page, PageCreate, PageUpdate, SearchResult, Space
 from .spaces import SpacesResource
 
 _PAGES = "/wiki/api/v2/pages"
@@ -32,12 +32,25 @@ class PagesResource:
         self, space: str | Space, title: str, body: Doc, *, parent_id: str | None = None
     ) -> Page:
         """Accept a Space, a numeric space ID, or a space key."""
+        space_id = await self._space_id(space)
+        match = await self.find(space_id, title)
+        if match is None:
+            return await self.create(
+                PageCreate(space_id=space_id, title=title, body=body, parent_id=parent_id)
+            )
+        number = match.version.number + 1 if match.version is not None else None
+        return await self.update(
+            match.id, PageUpdate(title=title, body=body, parent_id=parent_id, version=number)
+        )
+
+    async def _space_id(self, space: str | Space) -> str:
         if isinstance(space, Space):
-            space_id = space.id
-        elif space.isdecimal():
-            space_id = space
-        else:
-            space_id = (await self._spaces.get_by_key(space)).id
+            return space.id
+        return space if space.isdecimal() else (await self._spaces.get_by_key(space)).id
+
+    async def find(self, space: str | Space, title: str) -> Page | None:
+        """Return the current page with exactly this title in a space."""
+        space_id = await self._space_id(space)
 
         async def fetch(query: str | None) -> PageData:
             return await self._api.page(
@@ -49,14 +62,30 @@ class PagesResource:
 
         async for match in CursorPaginator(fetch, Page.model_validate):
             if match.title == title and match.space_id in (None, space_id):
-                number = match.version.number + 1 if match.version is not None else None
-                return await self.update(
-                    match.id,
-                    PageUpdate(title=title, body=body, parent_id=parent_id, version=number),
-                )
-        return await self.create(
-            PageCreate(space_id=space_id, title=title, body=body, parent_id=parent_id)
-        )
+                return match
+        return None
+
+    def search(self, cql: str, *, limit: int = 25) -> AsyncIterator[SearchResult]:
+        """Search with CQL, e.g. ``type = page AND text ~ "checkout"``."""
+
+        async def fetch(query: str | None) -> PageData:
+            return await self._api.page(
+                "/wiki/rest/api/search",
+                params={"cql": cql, "limit": limit} if query is None else query,
+            )
+
+        return aiter(CursorPaginator(fetch, SearchResult.model_validate))
+
+    def web_url(self, item: Page | SearchResult) -> str | None:
+        """The browser link of a page or search hit, or None when the site is unknown."""
+        if isinstance(item, SearchResult):
+            path, fallback = item.url, None
+        else:
+            path, fallback = item.web_path, item.web_url
+        site = self._api.site_url
+        if site is None or path is None:
+            return fallback
+        return f"{site}/wiki{path}"
 
     async def create(self, page: PageCreate, *, idempotent: bool = False) -> Page:
         response = await self._api.request(

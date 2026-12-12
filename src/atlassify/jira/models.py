@@ -1,9 +1,10 @@
+from datetime import date
 from typing import Annotated, Any
 
 from pydantic import AliasChoices, Field
 
 from ..adf import Doc
-from ..core import RequestModel, ResponseModel
+from ..core import RequestModel, ResponseModel, is_json_object
 
 type NonEmpty = Annotated[str, Field(min_length=1)]
 
@@ -17,7 +18,13 @@ class IssueCreate(RequestModel):
     priority: str | None = None
     assignee_account_id: str | None = None
     parent: str | None = None
-    custom_fields: dict[str, Any] = Field(default_factory=dict)
+    components: list[str] = Field(default_factory=list)
+    fix_versions: list[str] = Field(default_factory=list)
+    due_date: date | None = None
+    custom_fields: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Any other field on the create screen, keyed by display name or field ID.",
+    )
 
 
 class IssueUpdate(RequestModel):
@@ -29,6 +36,9 @@ class IssueUpdate(RequestModel):
     priority: str | None = None
     assignee_account_id: str | None = None
     parent: str | None = None
+    components: list[str] | None = None
+    fix_versions: list[str] | None = None
+    due_date: date | None = None
     custom_fields: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -52,6 +62,17 @@ class FieldMeta(ResponseModel):
     allowed_values: list[Any] | None = None
     field_schema: FieldSchema | None = Field(default=None, alias="schema")
 
+    @property
+    def options(self) -> list[str]:
+        """Display names of the allowed values, for error messages and tool schemas."""
+        return [_label(entry) for entry in self.allowed_values or []]
+
+
+def _label(entry: object) -> str:
+    if not is_json_object(entry):
+        return str(entry)
+    return str(entry.get("value") or entry.get("name") or entry.get("key") or entry.get("id"))
+
 
 class IssueRef(ResponseModel):
     id: str
@@ -62,16 +83,28 @@ class IssueRef(ResponseModel):
 class Project(ResponseModel):
     key: str
     id: str | None = None
+    name: str | None = None
+    project_type_key: str | None = None
 
 
 class User(ResponseModel):
     account_id: str
     display_name: str | None = None
+    email_address: str | None = None
+    active: bool = True
 
 
 class NamedValue(ResponseModel):
     name: str
     id: str | None = None
+
+
+class Attachment(ResponseModel):
+    id: str
+    filename: str
+    size: int | None = None
+    mime_type: str | None = None
+    content: str | None = None
 
 
 class IssueFields(ResponseModel):
@@ -84,6 +117,10 @@ class IssueFields(ResponseModel):
     project: Project | None = None
     issue_type: IssueType | None = Field(default=None, alias="issuetype")
     parent: IssueRef | None = None
+    reporter: User | None = None
+    created: str | None = None
+    updated: str | None = None
+    attachments: list[Attachment] = Field(default_factory=list[Attachment], alias="attachment")
 
 
 class Issue(IssueRef):
@@ -98,6 +135,33 @@ class CreateResult(ResponseModel):
 class Comment(ResponseModel):
     id: str
     body: Doc | dict[str, Any] | None = None
+    author: User | None = None
+    created: str | None = None
+
+
+class Transition(ResponseModel):
+    id: str
+    name: str
+    to: NamedValue | None = None
+
+    @property
+    def status(self) -> str:
+        """The status an issue has after this transition."""
+        return self.to.name if self.to is not None else self.name
+
+    def answers(self, wanted: str) -> bool:
+        """Whether a transition ID, transition name or target status refers to this one."""
+        return wanted == self.id or wanted.casefold() in (
+            self.name.casefold(),
+            self.status.casefold(),
+        )
+
+
+class LinkType(ResponseModel):
+    id: str
+    name: str
+    inward: str
+    outward: str
 
 
 class RemoteLink(ResponseModel):
@@ -105,9 +169,6 @@ class RemoteLink(ResponseModel):
     url: str = Field(alias="self")
 
 
-class Attachment(ResponseModel):
-    id: str
-    filename: str
-    size: int | None = None
-    mime_type: str | None = None
-    content: str | None = None
+class AttachmentSettings(ResponseModel):
+    enabled: bool
+    upload_limit: int | None = None

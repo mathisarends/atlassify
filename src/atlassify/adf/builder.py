@@ -72,6 +72,17 @@ def rule() -> n.Rule:
     return n.Rule()
 
 
+def image(url: str, alt: str | None = None) -> n.MediaSingle:
+    """Show an image by URL. Atlassian only renders URLs its servers can reach."""
+    return n.MediaSingle(content=[n.Media(attrs=n.ExternalMediaAttrs(url=url, alt=alt))])
+
+
+def media(media_id: str, *, collection: str = "", alt: str | None = None) -> n.MediaSingle:
+    """Show an uploaded image or video. The attachment resources return this node for a file."""
+    attrs = n.FileMediaAttrs(id=media_id, collection=collection, alt=alt)
+    return n.MediaSingle(content=[n.Media(attrs=attrs)])
+
+
 def li(*blocks: str | n.ListBlock) -> n.ListItem:
     return n.ListItem(content=_blocks(blocks))
 

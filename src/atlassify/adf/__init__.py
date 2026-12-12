@@ -10,9 +10,11 @@ from .builder import (
     expand,
     h,
     hard_break,
+    image,
     inline_card,
     li,
     link,
+    media,
     mention,
     ol,
     p,
@@ -28,13 +30,16 @@ from .builder import (
     ul,
     underline,
 )
-from .nodes import Block, Doc, Inline, Mark
+from .markdown import from_markdown, image_sources
+from .nodes import Block, Doc, Inline, Mark, MediaSingle
+from .render import to_markdown
 
 __all__ = [
     "Block",
     "Doc",
     "Inline",
     "Mark",
+    "MediaSingle",
     "b",
     "blockquote",
     "code",
@@ -42,11 +47,15 @@ __all__ = [
     "doc",
     "em",
     "expand",
+    "from_markdown",
     "h",
     "hard_break",
+    "image",
+    "image_sources",
     "inline_card",
     "li",
     "link",
+    "media",
     "mention",
     "ol",
     "p",
@@ -58,6 +67,7 @@ __all__ = [
     "td",
     "text",
     "th",
+    "to_markdown",
     "tr",
     "ul",
     "underline",

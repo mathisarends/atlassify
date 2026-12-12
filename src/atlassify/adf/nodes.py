@@ -140,8 +140,53 @@ class OrderedList(Node):
     content: list[ListItem] = Field(min_length=1)
 
 
+def _unset(value: object) -> bool:
+    return value is None
+
+
+class FileMediaAttrs(Node):
+    """An uploaded file. Jira takes an empty collection, Confluence ``contentId-<page id>``."""
+
+    type: Literal["file"] = "file"
+    id: str = Field(min_length=1)
+    collection: str = ""
+    alt: str | None = Field(default=None, exclude_if=_unset)
+    width: int | None = Field(default=None, exclude_if=_unset)
+    height: int | None = Field(default=None, exclude_if=_unset)
+
+
+class ExternalMediaAttrs(Node):
+    type: Literal["external"] = "external"
+    url: str = Field(min_length=1)
+    alt: str | None = Field(default=None, exclude_if=_unset)
+    width: int | None = Field(default=None, exclude_if=_unset)
+    height: int | None = Field(default=None, exclude_if=_unset)
+
+
+class Media(Node):
+    type: Literal["media"] = "media"
+    attrs: Annotated[FileMediaAttrs | ExternalMediaAttrs, Field(discriminator="type")]
+
+
+type MediaLayout = Literal[
+    "center", "wide", "full-width", "wrap-left", "wrap-right", "align-start", "align-end"
+]
+
+
+class MediaSingleAttrs(Node):
+    layout: MediaLayout = "center"
+
+
+class MediaSingle(Node):
+    """One image, video or other file shown inline."""
+
+    type: Literal["mediaSingle"] = "mediaSingle"
+    attrs: MediaSingleAttrs = Field(default_factory=MediaSingleAttrs)
+    content: list[Media] = Field(min_length=1, max_length=1)
+
+
 type ListBlock = Annotated[
-    Paragraph | BulletList | OrderedList | CodeBlock, Field(discriminator="type")
+    Paragraph | BulletList | OrderedList | CodeBlock | MediaSingle, Field(discriminator="type")
 ]
 
 
