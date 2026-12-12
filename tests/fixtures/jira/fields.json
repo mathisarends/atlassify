@@ -1,0 +1,61 @@
+{
+  "startAt": 0,
+  "maxResults": 50,
+  "total": 6,
+  "fields": [
+    {
+      "fieldId": "summary",
+      "name": "Summary",
+      "required": true
+    },
+    {
+      "key": "customfield_10042",
+      "name": "Severity",
+      "required": true,
+      "schema": {
+        "type": "option"
+      },
+      "allowedValues": [
+        {
+          "id": "2",
+          "value": "High"
+        },
+        {
+          "id": "1",
+          "value": "Low"
+        }
+      ]
+    },
+    {
+      "fieldId": "customfield_10045",
+      "name": "Fingerprint",
+      "schema": {
+        "type": "string"
+      }
+    },
+    {
+      "fieldId": "reporter",
+      "name": "Reporter",
+      "required": true,
+      "hasDefaultValue": true
+    },
+    {
+      "fieldId": "priority",
+      "name": "Priority",
+      "allowedValues": [
+        {
+          "name": "Highest",
+          "id": "100"
+        }
+      ]
+    },
+    {
+      "fieldId": "customfield_10048",
+      "name": "Areas",
+      "schema": {
+        "type": "array",
+        "items": "option"
+      }
+    }
+  ]
+}

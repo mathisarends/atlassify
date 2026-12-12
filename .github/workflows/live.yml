@@ -1,0 +1,39 @@
+name: Cloud contracts
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlassify-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    if: github.ref == 'refs/heads/main' && vars.ATLASSIFY_SITE != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --all-extras
+      - run: uv run pytest -m live
+        env:
+          ATLASSIFY_SITE: ${{ vars.ATLASSIFY_SITE }}
+          ATLASSIFY_PROJECT: ${{ vars.ATLASSIFY_PROJECT }}
+          ATLASSIFY_SPACE: ${{ vars.ATLASSIFY_SPACE }}
+          ATLASSIFY_ISSUE_TYPE: ${{ vars.ATLASSIFY_ISSUE_TYPE }}
+          ATLASSIFY_CLOUD_ID: ${{ vars.ATLASSIFY_CLOUD_ID }}
+          ATLASSIFY_EMAIL: ${{ secrets.ATLASSIFY_EMAIL }}
+          ATLASSIFY_API_TOKEN: ${{ secrets.ATLASSIFY_API_TOKEN }}
+          ATLASSIFY_CLIENT_ID: ${{ secrets.ATLASSIFY_CLIENT_ID }}
+          ATLASSIFY_CLIENT_SECRET: ${{ secrets.ATLASSIFY_CLIENT_SECRET }}
+          ATLASSIFY_OAUTH_TOKENS: ${{ secrets.ATLASSIFY_OAUTH_TOKENS }}
+          GH_TOKEN: ${{ secrets.ATLASSIFY_SECRET_WRITER }}

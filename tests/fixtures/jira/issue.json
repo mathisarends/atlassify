@@ -1,0 +1,42 @@
+{
+  "id": "10011",
+  "key": "SHOP-12",
+  "self": "https://example.atlassian.net/rest/api/3/issue/10011",
+  "fields": {
+    "summary": "Coupon",
+    "description": {
+      "type": "doc",
+      "version": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "Checkout"
+            }
+          ]
+        }
+      ]
+    },
+    "labels": [
+      "ux"
+    ],
+    "customfield_10042": {
+      "value": "High"
+    },
+    "project": {
+      "id": "100",
+      "key": "SHOP"
+    },
+    "issuetype": {
+      "id": "1",
+      "name": "Bug"
+    },
+    "assignee": {
+      "accountId": "abc",
+      "displayName": "Dev"
+    }
+  },
+  "expand": "names"
+}

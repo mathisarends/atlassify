@@ -1,0 +1,12 @@
+{
+  "results": [
+    {
+      "id": "13",
+      "title": "Child",
+      "spaceId": "7"
+    }
+  ],
+  "_links": {
+    "next": "/wiki/api/v2/pages/12/children?cursor=x%2By&limit=1"
+  }
+}
