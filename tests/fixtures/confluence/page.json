@@ -1,0 +1,15 @@
+{
+  "id": "12",
+  "spaceId": "7",
+  "title": "Report",
+  "status": "current",
+  "version": {
+    "number": 4
+  },
+  "body": {
+    "atlas_doc_format": {
+      "representation": "atlas_doc_format",
+      "value": "{\"type\":\"doc\",\"version\":1,\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Checkout\"}]}]}"
+    }
+  }
+}

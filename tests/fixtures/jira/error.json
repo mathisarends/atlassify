@@ -1,0 +1,8 @@
+{
+  "errorMessages": [
+    "Invalid ticket"
+  ],
+  "errors": {
+    "summary": "Must provide a summary"
+  }
+}

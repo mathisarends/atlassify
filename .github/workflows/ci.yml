@@ -1,0 +1,37 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked --all-extras
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run ty check
+      - run: uv run pytest --cov=atlassify --cov-report=term-missing
+      - run: uv run coverage report --include='*/atlassify/core/*' --fail-under=90
+      - run: uv run coverage report --include='*/atlassify/adf/*' --fail-under=90
+      - run: uv build
+      - name: Test installed wheel with minimum dependencies
+        if: matrix.python == '3.12'
+        run: |
+          uv run --no-cache --isolated --no-project --python 3.12 \
+            --with dist/*.whl --with 'pydantic==2.12.5' --with 'httpx2[http2]==2.18.1' \
+            --with pytest --with jsonschema python -m pytest
