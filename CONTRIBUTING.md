@@ -20,7 +20,6 @@ cover `src` and `tests` with Python 3.12 as the target.
 
 The [Smelt policy](smelt.yml) keeps ADF independent of HTTP and the shared
 core independent of both products. Jira and Confluence can use ADF and core.
-The agent tools build on the product clients and nothing imports them.
 Only the top-level facade combines both clients. Mirror a module such as
 `src/atlassify/jira/meta.py` in `tests/jira/test_meta.py`.
 
