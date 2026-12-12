@@ -5,7 +5,9 @@ import httpx2
 
 
 class Transport(Protocol):
-    async def send(self, request: httpx2.Request) -> httpx2.Response: ...
+    async def send(self, request: httpx2.Request) -> httpx2.Response:
+        """Send one signed request and return the response regardless of HTTP status."""
+        ...
 
 
 type RequestHook = Callable[[httpx2.Request], Awaitable[None]]

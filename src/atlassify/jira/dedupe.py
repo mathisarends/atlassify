@@ -18,7 +18,9 @@ class Fingerprint:
 class DedupeStrategy(Protocol):
     async def prepare(
         self, issue: IssueCreate, fingerprint: str, resolver: FieldResolver
-    ) -> Fingerprint: ...
+    ) -> Fingerprint:
+        """Build a search predicate and the matching creation payload without mutating issue."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)

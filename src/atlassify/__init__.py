@@ -4,22 +4,27 @@ import httpx2
 
 from . import adf, oauth
 from .confluence import ConfluenceClient
-from .core.auth import AuthStrategy, BasicTokenAuth
-from .core.client import Client
-from .core.errors import (
+from .core import (
     AtlassianError,
     AuthenticationFailed,
+    AuthStrategy,
+    BasicTokenAuth,
+    Client,
     Conflict,
+    HttpxTransport,
+    InMemoryTokenStore,
     NetworkError,
     NotFound,
+    OAuth3LO,
     PermissionDenied,
     RateLimited,
+    RetryPolicy,
     ServerError,
+    Tokens,
+    TokenStore,
+    Transport,
     ValidationFailed,
 )
-from .core.oauth import InMemoryTokenStore, OAuth3LO, Tokens, TokenStore
-from .core.retry import RetryPolicy
-from .core.transport import HttpxTransport, Transport
 from .jira import JiraClient
 
 

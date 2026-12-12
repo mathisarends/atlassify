@@ -10,17 +10,17 @@ type Fetch[K] = Callable[[K], Awaitable[Page]]
 
 class OffsetPaginator[T]:
     def __init__(self, fetch: Fetch[int], parse: Callable[[Page], T], key: str) -> None:
-        self.fetch = fetch
-        self.parse = parse
-        self.key = key
+        self._fetch = fetch
+        self._parse = parse
+        self._key = key
 
     async def __aiter__(self) -> AsyncIterator[T]:
         start = 0
         while True:
-            page = await self.fetch(start)
-            items = page.get(self.key, page.get("values", []))
+            page = await self._fetch(start)
+            items = page.get(self._key, page.get("values", []))
             for item in items:
-                yield self.parse(item)
+                yield self._parse(item)
             if not items or page.get("isLast"):
                 return
             next_start = page.get("startAt", start) + len(items)
@@ -38,9 +38,9 @@ class TokenPaginator[T]:
     def __init__(
         self, fetch: Fetch[str | None], parse: Callable[[Page], T], key: str = "issues"
     ) -> None:
-        self.fetch = fetch
-        self.parse = parse
-        self.key = key
+        self._fetch = fetch
+        self._parse = parse
+        self._key = key
 
     def next_token(self, page: Page) -> str | None:
         token = page.get("nextPageToken")
@@ -50,9 +50,9 @@ class TokenPaginator[T]:
         token = None
         seen: set[str] = set()
         while True:
-            page = await self.fetch(token)
-            for item in page[self.key]:
-                yield self.parse(item)
+            page = await self._fetch(token)
+            for item in page[self._key]:
+                yield self._parse(item)
             token = self.next_token(page)
             if token is None or token == "":
                 return

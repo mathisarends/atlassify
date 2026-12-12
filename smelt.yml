@@ -1,0 +1,135 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.23.0/smelt.schema.json
+version: 2
+
+project:
+  source_roots: [src]
+  root_packages: [atlassify]
+  test_roots: [tests]
+
+architecture:
+  import_graph:
+    cycles: [modules]
+    type_checking: include
+  layers:
+    # Documents can be built and validated without a client or transport.
+    adf:
+      modules: [atlassify.adf]
+      third_party: {default: deny, allow: [pydantic]}
+    core:
+      modules: [atlassify.core]
+      third_party: {default: deny, allow: [anyio, httpx2, pydantic]}
+    jira:
+      modules: [atlassify.jira]
+      may_depend_on: [core, adf]
+      third_party: {default: deny, allow: [anyio, httpx2, pydantic]}
+    confluence:
+      modules: [atlassify.confluence]
+      may_depend_on: [core, adf]
+      third_party: {default: deny, allow: [httpx2, pydantic]}
+    facade:
+      modules: [atlassify]
+      may_depend_on: [core, adf, jira, confluence]
+      third_party: {default: deny, allow: [httpx2]}
+
+style:
+  imports: {style: relative, max_relative_level: 2}
+  private_modules: forbid
+  public_attribute_boundary: module
+  reexports: all
+  future_annotations: when-needed
+  str_enum_values: explicit
+  dataclass_options: [frozen, slots]
+  forbidden_names: [utils, helpers, util, helper, common, misc]
+  forbidden_class_affixes: [Base, Abstract, Impl]
+  file_naming: {yaml_extension: yml}
+  type_dispatch: {style: match}
+
+tests:
+  layout: mirror
+  # The live contract exercises both products through the public facade.
+  mirror_exclude: [tests/test_live.py]
+
+# House policy. A policy above also enables the corresponding check in Smelt 0.23.
+rules:
+  architecture/layer-boundary: error
+  architecture/forbidden-third-party-import: error
+  architecture/import-cycle: error
+  architecture/unclassified-module: error
+  architecture/uncovered-source: error
+  imports/forbidden-import-style: error
+  imports/prefer-package-import: warning
+  imports/excess-module-imports: warning
+
+  layout/definition-order: error
+  layout/callee-before-caller: warning
+  layout/misplaced-static-helper: warning
+  layout/misplaced-private-constant: warning
+  layout/misplaced-module-logger: warning
+  layout/redundant-module-name: warning
+  layout/redundant-comment: warning
+  layout/reexport-only-module: warning
+
+  visibility/internal-public-member: warning
+  visibility/internal-public-module-symbol: warning
+  visibility/internal-public-attribute: warning
+  visibility/foreign-private-access: error
+  visibility/misplaced-dunder-all: error
+  visibility/test-only-public-function: warning
+  visibility/test-only-public-attribute: warning
+  visibility/redundant-private-delegate: warning
+  visibility/excess-private-definitions: warning
+  visibility/deep-package-reexport: warning
+  visibility/foreign-package-reexport: warning
+
+  modeling/dataclass-field-mutation: error
+  modeling/duplicate-class-name: warning
+  modeling/implicit-duration-unit: warning
+  modeling/mutable-field-in-frozen-dataclass: error
+  modeling/parallel-record-fields: warning
+  modeling/prefer-error-name: error
+  modeling/redundant-str-enum-value: warning
+
+  typing/implicit-optional-default: error
+  typing/deprecated-async-contextmanager-return: warning
+  typing/duplicate-literal-type: warning
+  typing/prefer-inline-type-parameters: warning
+  typing/duplicate-enum-literal: warning
+  typing/anonymous-tuple-type: warning
+  typing/anonymous-dict-type: warning
+
+  complexity/excess-positional-parameters: {severity: warning, max: 4}
+  complexity/duplicate-function: warning
+  complexity/forbidden-nested-conditional: warning
+  complexity/excess-comprehension-loops: warning
+  complexity/inline-call-argument: warning
+  complexity/inline-constructor-receiver: warning
+  complexity/duplicate-parameter-group: warning
+  complexity/excess-constructor-decisions: {severity: warning, max: 3}
+  complexity/excess-constructor-parameters: warning
+
+  idioms/bundled-instance-assignment: error
+  idioms/missing-interface-docstring: warning
+  idioms/missing-broad-except-reason: warning
+  idioms/duplicate-narrowing-assert: warning
+  idioms/loop-invariant-collection: warning
+  idioms/redundant-getattr: warning
+  idioms/redundant-name-alias: warning
+  meta/missing-tool-suppression-reason: error
+
+  tests/misplaced-test: error
+  tests/missing-mirror-test: warning
+  tests/private-access: error
+  tests/string-patch-target: error
+  tests/excess-patches: {severity: warning, max: 3}
+  tests/missing-outcome-check: warning
+  tests/vacuous-assertion: warning
+  tests/unbounded-wait: warning
+  tests/independent-case-loop: warning
+  tests/missing-await-assertion: warning
+  tests/nondeterministic-data: warning
+  tests/missing-skip-reason: warning
+  tests/duplicate-test-double: warning
+  tests/missing-mock-spec: warning
+  tests/duplicate-fixture-name: warning
+  tests/parameter-dependent-branch: warning
+  tests/inline-cleanup: warning

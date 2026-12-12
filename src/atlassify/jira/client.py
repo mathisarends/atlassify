@@ -1,9 +1,6 @@
 import httpx2
 
-from ..core.auth import AuthStrategy
-from ..core.client import API, Client
-from ..core.retry import RetryPolicy
-from ..core.transport import Transport
+from ..core import API, AuthStrategy, Client, RetryPolicy, Transport
 from .attachments import AttachmentsResource
 from .issues import IssuesResource
 from .meta import CreateMetaResource, FieldResolver

@@ -64,6 +64,13 @@ class API:
         self.client = client
         self.base_url = client.auth.base_url(product, client.site)
 
+    async def page(self, path: str, *, params: Params | None = None) -> dict[str, Any]:
+        response = await self.request("GET", path, params=params)
+        data: dict[str, Any] = response.json()
+        if "next" in response.links:
+            data.setdefault("_links", {}).setdefault("next", response.links["next"]["url"])
+        return data
+
     async def request(
         self,
         method: str,
@@ -105,10 +112,3 @@ class API:
         if not response.is_success:
             raise response_error(request, response)
         return response
-
-    async def page(self, path: str, *, params: Params | None = None) -> dict[str, Any]:
-        response = await self.request("GET", path, params=params)
-        data: dict[str, Any] = response.json()
-        if "next" in response.links:
-            data.setdefault("_links", {}).setdefault("next", response.links["next"]["url"])
-        return data

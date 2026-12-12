@@ -1,0 +1,42 @@
+minimum_prek_version: "0.6.1"
+
+# Use the locked development tools both on staged snapshots and in CI.
+repos:
+  - repo: local
+    hooks:
+      - id: lock
+        name: Lockfile
+        entry: uv lock --check
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: ruff
+        name: Ruff lint
+        entry: uv run --locked ruff check
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: format
+        name: Ruff format
+        entry: uv run --locked ruff format --check
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: smelt
+        name: Smelt house policy
+        entry: uv run --locked smelt check --fail-on warning --format concise
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: ty
+        name: ty
+        entry: uv run --locked ty check --error-on-warning
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: pyright
+        name: Pyright
+        entry: uv run --locked pyright --warnings
+        language: system
+        pass_filenames: false
+        always_run: true

@@ -1,6 +1,6 @@
 """Authorize an application and discover the user's connected sites."""
 
-from .core.oauth import (
+from ..core.oauth import (  # smelt: ignore[VIS012] -- Keep the public atlassify.oauth API.
     AccessibleResource,
     InMemoryTokenStore,
     OAuth3LO,

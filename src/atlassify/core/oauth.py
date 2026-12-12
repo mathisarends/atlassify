@@ -35,8 +35,13 @@ class AccessibleResource(ResponseModel):
 
 
 class TokenStore(Protocol):
-    async def load(self, tenant_id: str) -> Tokens | None: ...
-    async def save(self, tenant_id: str, tokens: Tokens) -> None: ...
+    async def load(self, tenant_id: str) -> Tokens | None:
+        """Return the latest token pair for this tenant, or None before authorization."""
+        ...
+
+    async def save(self, tenant_id: str, tokens: Tokens) -> None:
+        """Atomically replace both tokens and their expiry for this tenant."""
+        ...
 
 
 class InMemoryTokenStore:
@@ -73,18 +78,6 @@ def authorization_url(client_id: str, redirect_uri: str, scopes: Iterable[str], 
     return f"https://auth.atlassian.com/authorize?{params}"
 
 
-async def _send(
-    request: httpx2.Request, transport: Transport | None, retry: RetryPolicy
-) -> httpx2.Response:
-    if transport is None:
-        async with httpx2.AsyncClient(http2=True) as client:
-            return await _send(request, HttpxTransport(client), retry)
-    response = await retry.send(transport, request)
-    if not response.is_success:
-        raise response_error(request, response)
-    return response
-
-
 async def _token(
     payload: dict[str, str], transport: Transport | None, retry: RetryPolicy
 ) -> Tokens:
@@ -101,6 +94,18 @@ async def _token(
         refresh_token=data["refresh_token"],
         expires_at=time() + float(data["expires_in"]),
     )
+
+
+async def _send(
+    request: httpx2.Request, transport: Transport | None, retry: RetryPolicy
+) -> httpx2.Response:
+    if transport is None:
+        async with httpx2.AsyncClient(http2=True) as client:
+            return await _send(request, HttpxTransport(client), retry)
+    response = await retry.send(transport, request)
+    if not response.is_success:
+        raise response_error(request, response)
+    return response
 
 
 async def exchange_code(

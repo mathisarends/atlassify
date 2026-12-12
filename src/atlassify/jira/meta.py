@@ -1,20 +1,31 @@
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from typing import Any
 
 from ..adf import Doc
-from ..core.client import API, segment
-from ..core.errors import ValidationFailed
-from ..core.pagination import OffsetPaginator, Page
+from ..core import (
+    API,
+    OffsetPaginator,
+    Page,
+    ValidationFailed,
+    is_json_array,
+    is_json_object,
+    segment,
+)
 from .cache import Cache
 from .models import FieldMeta, IssueCreate, IssueType, IssueUpdate
 
 _ISSUE = "/rest/api/3/issue"
+_OPTION_KEYS = ("id", "value", "name", "key")
 
 
 class CreateMetaResource:
     def __init__(self, api: API) -> None:
         self._api = api
+
+    def issue_url(self, issue_key: str | None) -> str:
+        path = _ISSUE if issue_key is None else f"{_ISSUE}/{segment(issue_key)}"
+        return self._api.base_url + path
 
     def _pages[T: IssueType | FieldMeta](
         self, project: str, suffix: str, key: str, model: type[T]
@@ -61,7 +72,7 @@ def is_custom_id(value: str) -> bool:
 
 
 def _option(meta: FieldMeta, value: object) -> object:
-    if isinstance(value, list):
+    if is_json_array(value):
         return [_option(meta, item) for item in value]
     allowed = meta.allowed_values
     if allowed is None or len(allowed) == 0:
@@ -73,28 +84,23 @@ def _option(meta: FieldMeta, value: object) -> object:
         ):
             return {"value": value}
         return value
-    if isinstance(value, dict):
-        identifiers = {
-            k: str(v) for k, v in value.items() if k in {"id", "name", "value", "key", "accountId"}
-        }
-    else:
-        identifiers = {}
     for entry in allowed:
-        if isinstance(entry, dict):
-            if isinstance(value, dict):
-                if identifiers and all(
-                    k in entry and str(entry[k]) == v for k, v in identifiers.items()
-                ):
-                    return value
-            elif any(
-                k in entry and str(entry[k]) == str(value) for k in ("value", "name", "id", "key")
-            ):
-                for key in ("id", "value", "name", "key"):
-                    if key in entry:
-                        return {key: entry[key]}
-        elif entry == value:
-            return value
+        if not is_json_object(entry):
+            if entry == value:
+                return value
+            continue
+        if is_json_object(value):
+            if _matches_option(entry, value):
+                return value
+        elif any(k in entry and str(entry[k]) == str(value) for k in _OPTION_KEYS):
+            key = next(k for k in _OPTION_KEYS if k in entry)
+            return {key: entry[key]}
     raise ValueError(f"{value!r} is not allowed for {meta.name}")
+
+
+def _matches_option(entry: Mapping[object, object], value: Mapping[object, object]) -> bool:
+    keys = value.keys() & {*_OPTION_KEYS, "accountId"}
+    return bool(keys) and all(k in entry and str(entry[k]) == str(value[k]) for k in keys)
 
 
 class FieldResolver:
@@ -107,16 +113,25 @@ class FieldResolver:
         self._types.clear()
         self._fields.clear()
 
-    def invalid(self, errors: dict[str, str], *, issue_key: str | None = None) -> ValidationFailed:
-        message = ", ".join(f"{key}: {value}" for key, value in errors.items())
-        return ValidationFailed(
-            message,
-            method="POST" if issue_key is None else "PUT",
-            url=self.meta._api.base_url
-            + _ISSUE
-            + ("" if issue_key is None else f"/{segment(issue_key)}"),
-            body={"errors": errors, "errorMessages": [message]},
-        )
+    async def create_fields(self, issue: IssueCreate) -> dict[str, Any]:
+        type_id = await self.issue_type_id(issue.project, issue.issue_type)
+        metadata = await self.metadata(issue.project, type_id)
+        fields = {
+            "project": {"key": issue.project},
+            "issuetype": {"id": type_id},
+            **_system_fields(issue),
+        }
+        return self._resolve(fields, issue, metadata)
+
+    async def metadata(self, project: str, issue_type: str) -> list[FieldMeta]:
+        type_id = await self.issue_type_id(project, issue_type)
+        key = (project, type_id)
+        async with self._fields.lock(key):
+            fields = self._fields.get(key)
+            if fields is None:
+                fields = [f async for f in self.meta.fields(project, type_id)]
+                self._fields.put(key, fields)
+            return fields
 
     async def issue_type_id(self, project: str, name: str) -> str:
         if name.isdecimal():
@@ -133,16 +148,6 @@ class FieldResolver:
             )
         return matches[0]
 
-    async def metadata(self, project: str, issue_type: str) -> list[FieldMeta]:
-        type_id = await self.issue_type_id(project, issue_type)
-        key = (project, type_id)
-        async with self._fields.lock(key):
-            fields = self._fields.get(key)
-            if fields is None:
-                fields = [f async for f in self.meta.fields(project, type_id)]
-                self._fields.put(key, fields)
-            return fields
-
     def custom_id(self, fields: list[FieldMeta], name: str, *, issue_key: str | None = None) -> str:
         matches = [
             f.field_id
@@ -155,6 +160,15 @@ class FieldResolver:
                 {name: "Unknown or ambiguous custom field for this issue type"}, issue_key=issue_key
             )
         return matches[0]
+
+    def invalid(self, errors: dict[str, str], *, issue_key: str | None = None) -> ValidationFailed:
+        message = ", ".join(f"{key}: {value}" for key, value in errors.items())
+        return ValidationFailed(
+            message,
+            method="POST" if issue_key is None else "PUT",
+            url=self.meta.issue_url(issue_key),
+            body={"errors": errors, "errorMessages": [message]},
+        )
 
     def _resolve(
         self,
@@ -184,16 +198,6 @@ class FieldResolver:
         if errors:
             raise self.invalid(errors, issue_key=issue_key)
         return fields
-
-    async def create_fields(self, issue: IssueCreate) -> dict[str, Any]:
-        type_id = await self.issue_type_id(issue.project, issue.issue_type)
-        metadata = await self.metadata(issue.project, type_id)
-        fields = {
-            "project": {"key": issue.project},
-            "issuetype": {"id": type_id},
-            **_system_fields(issue),
-        }
-        return self._resolve(fields, issue, metadata)
 
     def update_fields(
         self, issue_key: str, issue: IssueUpdate, metadata: list[FieldMeta] | None

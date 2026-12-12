@@ -16,10 +16,14 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "jsonschema>=4.23",
+    "prek>=0.6.1,<1",
+    "pyright>=1.1.414",
     "pytest>=8.4",
     "pytest-cov>=7",
     "ruff>=0.14",
-    "ty>=0.0.10",
+    "smelt-cli==0.23.0",
+    "ty>=1.4,<2",
+    "types-jsonschema>=4.26.0.20261006",
 ]
 
 [tool.ruff]
@@ -27,23 +31,32 @@ target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "ASYNC", "RUF", "ANN"]
-ignore = ["E501"]
+select = [
+    "E", "F", "I", "UP", "B", "ASYNC", "RUF", "ANN", "C4", "SIM", "PT",
+    "C90", "PLR0911", "PLR0912", "PLR0915", "PERF", "PIE", "RET",
+    "PLC0415", "PTH", "DTZ", "G", "LOG", "T20",
+]
 
 [tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = ["atlassify.core.retry.RetryPolicy"]
-
-[tool.ruff.lint.per-file-ignores]
-"tests/**" = ["ANN"]
+extend-immutable-calls = ["atlassify.core.retry.RetryPolicy", "atlassify.core.RetryPolicy"]
 
 [tool.ty.environment]
 python-version = "3.12"
+python-platform = "all"
+
+[tool.ty.src]
+include = ["src", "tests"]
 
 [tool.ty.rules]
 all = "error"
 
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+
 [tool.pytest.ini_options]
-addopts = "--strict-markers --strict-config -m 'not live'"
+addopts = "--import-mode=importlib --strict-markers --strict-config -m 'not live'"
 markers = ["live: opt-in, writes to a real Atlassian test site"]
 testpaths = ["tests"]
 filterwarnings = ["error"]

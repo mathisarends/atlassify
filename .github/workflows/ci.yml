@@ -22,9 +22,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked --all-extras
-      - run: uv run ruff check
-      - run: uv run ruff format --check
-      - run: uv run ty check
+      - name: Check Ruff, Smelt, ty and Pyright
+        run: uv run --locked prek run --all-files --show-diff-on-failure
       - run: uv run pytest --cov=atlassify --cov-report=term-missing
       - run: uv run coverage report --include='*/atlassify/core/*' --fail-under=90
       - run: uv run coverage report --include='*/atlassify/adf/*' --fail-under=90

@@ -1,4 +1,4 @@
-from ..core.client import API, Files, segment
+from ..core import API, Files, segment
 from .models import Attachment
 
 

@@ -1,10 +1,6 @@
 from . import nodes as n
 
 
-def text(value: str, *marks: n.Mark) -> n.Text:
-    return n.Text(text=value, marks=list(marks))
-
-
 def b(value: str) -> n.Text:
     return text(value, n.Strong())
 
@@ -46,7 +42,11 @@ def inline_card(url: str) -> n.InlineCard:
 
 
 def _inline(parts: tuple[str | n.Inline, ...]) -> list[n.Inline]:
-    return [text(part) if isinstance(part, str) else part for part in parts if part != ""]
+    return [_as_inline(part) for part in parts if part != ""]
+
+
+def _as_inline(part: str | n.Inline) -> n.Inline:
+    return text(part) if isinstance(part, str) else part
 
 
 def p(*parts: str | n.Inline) -> n.Paragraph:
@@ -64,16 +64,24 @@ def code_block(value: str, language: str | None = None) -> n.CodeBlock:
     )
 
 
+def text(value: str, *marks: n.Mark) -> n.Text:
+    return n.Text(text=value, marks=list(marks))
+
+
 def rule() -> n.Rule:
     return n.Rule()
 
 
 def li(*blocks: str | n.ListBlock) -> n.ListItem:
-    return n.ListItem(content=[p(block) if isinstance(block, str) else block for block in blocks])
+    return n.ListItem(content=_blocks(blocks))
 
 
 def _items(items: tuple[str | n.ListBlock | n.ListItem, ...]) -> list[n.ListItem]:
-    return [item if isinstance(item, n.ListItem) else li(item) for item in items]
+    return [_as_item(item) for item in items]
+
+
+def _as_item(item: str | n.ListBlock | n.ListItem) -> n.ListItem:
+    return item if isinstance(item, n.ListItem) else li(item)
 
 
 def ul(*items: str | n.ListBlock | n.ListItem) -> n.BulletList:
@@ -89,21 +97,32 @@ def blockquote(*blocks: n.ListBlock) -> n.Blockquote:
 
 
 def panel(kind: n.PanelType, *blocks: n.PanelBlock) -> n.Panel:
-    return n.Panel(attrs=n.PanelAttrs(panel_type=kind), content=list(blocks))
+    return n.Panel(attrs=n.PanelAttrs(panelType=kind), content=list(blocks))
 
 
 def th(*blocks: str | n.CellBlock) -> n.TableHeader:
-    return n.TableHeader(
-        content=[p(block) if isinstance(block, str) else block for block in blocks]
-    )
-
-
-def td(*blocks: str | n.CellBlock) -> n.TableCell:
-    return n.TableCell(content=[p(block) if isinstance(block, str) else block for block in blocks])
+    return n.TableHeader(content=_blocks(blocks))
 
 
 def tr(*cells: str | n.TableHeader | n.TableCell) -> n.TableRow:
-    return n.TableRow(content=[td(cell) if isinstance(cell, str) else cell for cell in cells])
+    content = [_as_cell(cell) for cell in cells]
+    return n.TableRow(content=content)
+
+
+def _as_cell(cell: str | n.TableHeader | n.TableCell) -> n.TableHeader | n.TableCell:
+    return td(cell) if isinstance(cell, str) else cell
+
+
+def td(*blocks: str | n.CellBlock) -> n.TableCell:
+    return n.TableCell(content=_blocks(blocks))
+
+
+def _blocks[T: n.CellBlock](blocks: tuple[str | T, ...]) -> list[T | n.Paragraph]:
+    return [_as_block(block) for block in blocks]
+
+
+def _as_block[T: n.CellBlock](block: str | T) -> T | n.Paragraph:
+    return p(block) if isinstance(block, str) else block
 
 
 def table(*rows: n.TableRow) -> n.Table:

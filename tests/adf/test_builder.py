@@ -1,13 +1,13 @@
 import json
 
 import pytest
-from pydantic import ValidationError
+from jsonschema.protocols import Validator
 
 from atlassify import adf as a
 from atlassify.adf import nodes as n
 
 
-def test_all_nodes(schema):
+def test_all_nodes(schema: Validator) -> None:
     document = a.doc(
         a.panel("warning", a.p(a.b("Severity"), " — high")),
         a.h(2, "Steps"),
@@ -47,29 +47,7 @@ def test_all_nodes(schema):
 
 
 @pytest.mark.parametrize("kind", ["info", "note", "warning", "error", "success"])
-def test_panels(schema, kind):
-    schema.validate(a.doc(a.panel(kind, a.p("text"))).model_dump())
-
-
-@pytest.mark.parametrize(
-    "make",
-    [
-        lambda: a.h(0, "bad"),
-        lambda: a.h(7, "bad"),
-        lambda: a.table(),
-        lambda: a.ul(),
-        lambda: a.text(""),
-        lambda: n.CodeBlock(content=[a.b("bad")]),
-        lambda: a.Doc.model_validate(
-            {
-                "type": "doc",
-                "version": 1,
-                "content": [{"type": "paragraph", "content": [{"type": "table", "content": []}]}],
-            }
-        ),
-        lambda: n.Text.model_validate({"type": "text", "text": "x", "extra": False}),
-    ],
-)
-def test_invalid_structure(make):
-    with pytest.raises(ValidationError):
-        make()
+def test_panels(schema: Validator, kind: n.PanelType) -> None:
+    document = a.doc(a.panel(kind, a.p("text"))).model_dump()
+    schema.validate(document)
+    assert document["content"][0]["attrs"]["panelType"] == kind

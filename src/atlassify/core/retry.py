@@ -11,9 +11,11 @@ from .transport import Transport
 
 @dataclass(frozen=True, slots=True)
 class RetryPolicy:
+    """Configure retry attempts and backoff. Both delays are in seconds."""
+
     max_attempts: int = 4
-    base_delay: float = 0.5
-    max_delay: float = 30
+    base_delay: float = 0.5  # smelt: ignore[MOD010] -- Public keyword in seconds.
+    max_delay: float = 30  # smelt: ignore[MOD010] -- Public keyword in seconds.
     sleep: Callable[[float], Awaitable[None]] = anyio.sleep
 
     def __post_init__(self) -> None:
