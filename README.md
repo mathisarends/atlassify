@@ -3,6 +3,9 @@
 Build Jira Cloud issues and Confluence Cloud reports from Python 3.12+.
 Both async clients share a connection pool, typed Pydantic models and an
 [Atlassian Document Format (ADF) builder](https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/).
+An application can serve many customer sites through one OAuth app and hand a
+language model a ready set of [tools](#tools-for-agents). Jira Data Center and
+Server are out of scope.
 
 Install from the checkout with `uv add /path/to/atlassify`. For development, run
 `uv sync --locked --all-extras` in this repository.
@@ -67,9 +70,14 @@ its two product clients separately.
 - `jira.issues.create(issue)` resolves issue type names and custom field
   display names. Numeric type IDs and `customfield_10042` also work. The
   resolver checks required fields, defaults and allowed values before the
-  POST. Unambiguous select options are sent by ID. Use a field ID when names
+  POST. Unambiguous select options are sent by ID, matched without regard to
+  case. A rejected value lists the allowed ones. Use a field ID when names
   collide. Set `metadata_ttl` in seconds (default 300), or call
   `jira.issues.resolver.clear()` after an administrator changes a screen.
+- `IssueCreate` has `components`, `fix_versions` and `due_date` next to
+  `labels`, `priority`, `assignee_account_id` and `parent`. `custom_fields`
+  takes any other field on the screen by display name or ID, system fields
+  included, e.g. `{"Environment": "Production"}`.
 - `jira.issues.get(key, fields=["summary", "labels"])` returns an `Issue`.
   Use `issue.fields.summary` for typed values and `issue.fields.raw` for
   unmodeled fields. `IssueRef.url` is Jira's API self link.
@@ -78,9 +86,44 @@ its two product clients separately.
   an assignee. Use account IDs for assignments. Named custom fields trigger
   a project and issue type lookup. For edit-only fields use their IDs with
   Jira wire values.
-- `jira.issues.add_comment(key, body)` accepts an ADF document.
-  `jira.attachments.upload(key, [path])` accepts paths and buffers the
-  multipart request for replay. Account for file size when uploading a batch.
+- `jira.issues.add_comment(key, body)` accepts an ADF document and
+  `jira.issues.comments(key, newest_first=True)` iterates over the thread.
+- `jira.issues.transition(key, "Done")` takes a transition ID, a transition
+  name or a target status and lists the available steps when none matches.
+  `jira.issues.link("SHOP-1", "SHOP-2", "Blocks")` reads as SHOP-1 blocks
+  SHOP-2. `jira.issues.web_url(key)` returns the browser link.
+- `jira.projects.search(query)` iterates over visible projects.
+  `jira.users.assignable(project, "ann")` finds account IDs for assignments
+  and `jira.users.myself()` verifies a connection.
+
+### Screenshots and recordings
+
+`jira.attachments.upload(key, files)` takes paths and `Upload(filename,
+content)` objects, where the content is bytes or a path. A path streams from
+disk in 1 MiB chunks and is read again when a rate limit or a token refresh
+forces a second attempt, so a recording never sits in memory. Uploads get
+five minutes to respond instead of the general 30 seconds.
+`jira.attachments.settings()` reports the site's size limit.
+
+To show an uploaded image or video inside a description or comment, turn the
+attachment into a media node:
+
+```python
+from atlassify import Atlassian, Upload
+from atlassify.adf import doc, p
+
+
+async def comment_with_screenshot(atl: Atlassian, key: str, png: bytes) -> None:
+    [shot] = await atl.jira.attachments.upload(key, [Upload("cart.png", png)])
+    figure = await atl.jira.attachments.media(shot)
+    await atl.jira.issues.add_comment(key, doc(p("The coupon field is below the fold."), figure))
+```
+
+Jira documents no lookup from an attachment to its media file. `media` reads
+the ID from the redirect of the attachment content endpoint and raises
+`AtlassianError` when Jira answers differently. Confluence returns the file ID
+with the upload, so `confluence.attachments.media(page_id, attachment)` needs
+no request. `adf.image(url)` embeds an image that Atlassian can fetch by URL.
 
 ### Duplicate checks
 
@@ -114,9 +157,22 @@ Confluence receives `body.to_json_string()` in an `atlas_doc_format` envelope.
 Incoming documents with unsupported nodes remain available as dictionaries.
 Request models reject extra fields. Every response exposes its original `raw` mapping.
 
-- `confluence.spaces.get_by_key("DOCS")` resolves a space.
+`adf.from_markdown(text)` converts CommonMark with tables and strikethrough.
+Constructs a container cannot hold in ADF, such as a heading inside a list
+item, become plain paragraphs. An image turns into its own block: pass
+`media={"cart.png": figure}` to place uploaded files by their Markdown
+target, while http(s) targets become external images. `adf.to_markdown(doc)`
+renders any ADF document, including nodes without a model here such as task
+lists, dates and emoji, for a reader that cannot display ADF.
+
+- `confluence.spaces.get_by_key("DOCS")` resolves a space and
+  `confluence.spaces.all()` iterates over the visible ones.
   `pages.upsert(space, title, body, parent_id=...)` accepts a space, a numeric
   space ID or a key. An exact current title match in that space gets updated.
+  `pages.find(space, title)` performs the same lookup on its own.
+- `pages.search('type = page AND text ~ "checkout"')` runs CQL through the
+  [v1 search endpoint](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-search/).
+  `pages.web_url(page_or_hit)` returns the browser link.
 - `pages.create(PageCreate(space_id="7", title="Report", body=body))` creates
   a page. `pages.get(page_id, body=True)` requests ADF content.
 - `pages.update(page_id, PageUpdate(title="Report", body=body))` fetches the
@@ -125,61 +181,87 @@ Request models reject extra fields. Every response exposes its original `raw` ma
   version before reconciling changes.
 - `pages.children(page_id)` follows cursor links lazily. Atlassian marks the
   [child pages endpoint](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-children/#api-pages-id-children-get)
-  deprecated. `confluence.attachments.upload(page_id, [path])` uses the
-  [v1 create attachment endpoint](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content---attachments/)
+  deprecated. `confluence.attachments.upload(page_id, files)` uses the
+  [v1 create or update attachment endpoint](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content---attachments/)
   alongside the [v2 page API](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/).
+  A file whose name already exists on the page becomes its next version, so a
+  report can be generated again.
 
 ## OAuth 2.0 for customer sites
 
 Configure both products on one [Atlassian 3LO app](https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/).
 Register the exact callback URI, add the scopes below and enable sharing
 under Distribution before distributing the consent link to other users.
+Everything the application does on a site happens as the consenting account,
+so consider a dedicated account per customer.
+
+Keep one `OAuthApp` in application scope. It shares a connection pool and
+caches one client per tenant and site, including its field metadata.
 
 1. Generate a random, single-use state bound to the browser session.
-   Redirect to `oauth.authorization_url(client_id, redirect_uri, scopes, state)`.
+   Redirect to `app.authorization_url(redirect_uri, scopes, state)`.
    The helper includes `offline_access`. Verify the returned state in your
    callback before exchanging the code.
-2. Exchange the code, persist the rotating pair and let the user choose a
-   site from `accessible_resources`. Check the granted scopes for that site.
-3. Reuse an `OAuth3LO` instance for a grant. The library refreshes within
-   60 seconds of expiry or once after a 401 and awaits `save` before reuse.
+2. `app.connect(tenant, code, redirect_uri=...)` exchanges the code, stores
+   the rotating pair and returns the sites the grant covers, each once with
+   its merged scopes. Let the user choose one and keep its `cloud_id` and `url`.
+3. `app.site(tenant, cloud_id, url=url)` returns the client for every later
+   request. The URL enables browser links such as `jira.issues.web_url(key)`.
 
 ```python
-from atlassify import Atlassian, OAuth3LO, TokenStore, oauth
+from atlassify import OAuthApp, ReauthorizationRequired, TokenStore, oauth
+
+
+def build(client_id: str, secret: str, store: TokenStore) -> OAuthApp:
+    return OAuthApp(client_id=client_id, client_secret=secret, token_store=store)
 
 
 async def connect(
-    code: str, client_id: str, secret: str, redirect_uri: str, tenant: str, store: TokenStore
+    app: OAuthApp, tenant: str, code: str, redirect_uri: str
 ) -> list[oauth.AccessibleResource]:
-    tokens = await oauth.exchange_code(
-        code, client_id=client_id, client_secret=secret, redirect_uri=redirect_uri
-    )
-    await store.save(tenant, tokens)
-    return await oauth.accessible_resources(tokens.access_token)
+    return await app.connect(tenant, code, redirect_uri=redirect_uri)
 
 
-async def read_site(
-    client_id: str, secret: str, tenant: str, cloud_id: str, store: TokenStore
-) -> None:
-    auth = OAuth3LO(
-        client_id=client_id,
-        client_secret=secret,
-        tenant_id=tenant,
-        cloud_id=cloud_id,
-        token_store=store,
-    )
-    async with Atlassian(auth=auth) as atl:
+async def read_site(app: OAuthApp, tenant: str, cloud_id: str, url: str) -> None:
+    atl = app.site(tenant, cloud_id, url=url)
+    try:
         async for issue in atl.jira.issues.search("project = SHOP"):
-            print(issue.key)
+            print(issue.key, atl.jira.issues.web_url(issue.key))
+    except ReauthorizationRequired:
+        app.forget(tenant)  # Ask the user to connect Atlassian again.
 ```
 
-Implement async `load(tenant_id) -> Tokens | None` and
-`save(tenant_id, tokens) -> None`. Store `Tokens.model_dump_json()` securely
-and restore with `Tokens.model_validate_json(...)`. `expires_at` is Unix time
-in seconds. Use a distinct storage key per grant. `InMemoryTokenStore` shares
-a refresh lock per tenant and loses its data on exit. With a custom store,
-reuse the strategy or pass the same `anyio.Lock` as `refresh_lock` to strategies
-for the same grant. Coordinate rotating refreshes across workers in your application.
+The strategy keeps a valid pair in memory and reads the store only when the
+access token is within 60 seconds of expiry or was rejected with a 401.
+`ReauthorizationRequired` means the grant is missing, expired after 90 days
+without use, or revoked. `InsufficientScope` means the grant lacks a scope
+for the operation. Atlassian reports that as a 401, which the client does not
+answer with a refresh.
+
+Implement three members on a token store: async `load(tenant_id) -> Tokens | None`,
+async `save(tenant_id, tokens) -> None` and `lock(tenant_id)`, which returns an
+async context manager that serializes rotation for that tenant. Store
+`Tokens.model_dump_json()` securely and restore with
+`Tokens.model_validate_json(...)`. `expires_at` is Unix time in seconds and
+`scopes` holds the granted scopes. Use a distinct storage key per grant.
+
+- In one process, inherit `TenantLocks` for `lock`, as `InMemoryTokenStore` does.
+- With several workers, return a lock they share, e.g. a Postgres advisory
+  lock or a Redis lock. The strategy loads the pair again inside the lock, so
+  a worker that waited uses the pair another worker just rotated.
+
+`OAuth3LO` and the functions in `atlassify.oauth` remain available for
+custom wiring. `oauth.accessible_resources` returns Atlassian's raw list with
+one entry per product, `oauth.accessible_sites` the merged one.
+
+### API tokens
+
+`BasicTokenAuth(email, api_token)` with `Atlassian(site="example", auth=auth)`
+addresses the site directly. An
+[API token with scopes](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/)
+only works through Atlassian's gateway. Pass the site's cloud ID for it:
+`BasicTokenAuth(email, api_token, cloud_id="...")`, and keep `site=` for
+browser links.
 
 ### Scopes by operation
 
@@ -189,16 +271,110 @@ also needs the relevant project or space permissions.
 
 | Operation | Scopes |
 | --- | --- |
-| [Jira metadata and reads](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/), [JQL](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/) | `read:jira-work` |
-| Issue create or ensure, update by field name | `read:jira-work`, `write:jira-work` |
-| Plain update, [comment](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/), [remote link](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-remote-links/), [attachment](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-attachments/) | `write:jira-work` |
-| [Space key lookup](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space/) | `read:space:confluence` |
+| [Jira metadata and reads](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/), [JQL](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/), projects, comments, transitions, link types, media nodes | `read:jira-work` |
+| Issue create or ensure, update by field name, transition by name | `read:jira-work`, `write:jira-work` |
+| Plain update, [comment](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/), [remote link](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-remote-links/), issue link, [attachment](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-attachments/) | `write:jira-work` |
+| `users.myself`, `users.assignable` | `read:jira-user` |
+| [Space lookup and list](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space/) | `read:space:confluence` |
 | Page get, children, title search | `read:page:confluence` |
+| CQL search | `search:confluence` |
 | Page create, explicit version update | `write:page:confluence` |
 | Automatic version update, upsert by space ID | `read:page:confluence`, `write:page:confluence` |
 | Confluence attachment upload | `write:confluence-file` (classic) or `read:content-details:confluence` and `write:attachment:confluence` |
 | Live test cleanup | `write:jira-work`, `delete:page:confluence` |
 | Refresh tokens | `offline_access` |
+
+## Tools for agents
+
+`atlassify.tools` wraps both clients in tools with flat arguments and Markdown
+text, so a model never writes ADF. Build one `Toolkit` per tenant site from the
+products that tenant connected:
+
+```python
+from pathlib import Path
+
+from atlassify import Atlassian
+from atlassify.tools import DirectoryUploads, Toolkit
+
+
+async def file_finding(atl: Atlassian, run_dir: Path) -> str:
+    kit = Toolkit(jira=atl.jira, confluence=atl.confluence, uploads=DirectoryUploads(run_dir))
+    result = await kit.call(
+        "jira_create_issue",
+        {
+            "project": "SHOP",
+            "issue_type": "Bug",
+            "summary": "Coupon field is hard to find",
+            "description": "3 of 5 users missed it.\n\n![Cart](cart.png)",
+            "attachments": ["cart.png", "session.mp4"],
+            "dedupe_key": "checkout/coupon-hidden",
+        },
+    )
+    return result.text
+```
+
+- `kit.tools` lists `Tool` objects with `name`, `description`, `input_schema`
+  (JSON Schema) and `read_only`. Pass `read_only=True` to offer only reads,
+  or leave out `jira=` or `confluence=` for a grant without that product.
+- `kit.call(name, arguments)` never raises for a tool failure. `ToolResult.text`
+  is JSON for the model. On failure it holds an `error` kind such as
+  `validation_failed`, `not_found`, `insufficient_scope` or
+  `reauthorization_required`, the message, field errors and a hint whether a
+  retry makes sense. `ToolResult.error` keeps the exception for the host.
+- A model chooses the attachment names, so `uploads` decides what it can send
+  to a customer's site. `DirectoryUploads(folder)` resolves names inside one
+  folder, e.g. a run's screenshots and recordings, and refuses everything
+  else. Supply your own `async (name) -> Upload` to read from object storage.
+  Without `uploads`, attachment arguments are refused.
+- Attached files that the Markdown references as `![alt](name)` are shown at
+  that spot. `jira_create_issue` creates the issue, uploads the files and
+  then writes the description again with the media in place. If the upload
+  fails, the result still reports the created key with an `attachment_error`.
+
+| Tools | Purpose |
+| --- | --- |
+| `jira_whoami`, `jira_list_projects`, `jira_list_issue_types`, `jira_describe_fields`, `jira_find_users` | Discover a site before writing to it |
+| `jira_search_issues`, `jira_get_issue` | Read issues, with descriptions and comments as Markdown |
+| `jira_create_issue`, `jira_update_issue`, `jira_add_comment`, `jira_attach_files`, `jira_transition_issue`, `jira_link_issues` | Write |
+| `confluence_list_spaces`, `confluence_search_pages`, `confluence_get_page` | Read pages as Markdown |
+| `confluence_upsert_page` | Create a page or replace the one with the same title |
+
+The tools are plain data and one coroutine, so they fit any agent framework.
+With the low-level server of the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) 2.x:
+
+```python
+from mcp.server import Server, ServerRequestContext
+from mcp.types import (
+    CallToolRequestParams,
+    CallToolResult,
+    ListToolsResult,
+    PaginatedRequestParams,
+    TextContent,
+    Tool,
+)
+
+from atlassify.tools import Toolkit
+
+
+def mcp_server(kit: Toolkit) -> Server:
+    async def list_tools(
+        ctx: ServerRequestContext, params: PaginatedRequestParams | None
+    ) -> ListToolsResult:
+        tools = [
+            Tool(name=t.name, description=t.description, input_schema=t.input_schema)
+            for t in kit.tools
+        ]
+        return ListToolsResult(tools=tools)
+
+    async def call_tool(ctx: ServerRequestContext, params: CallToolRequestParams) -> CallToolResult:
+        result = await kit.call(params.name, params.arguments)
+        return CallToolResult(
+            content=[TextContent(type="text", text=result.text)],
+            is_error=result.is_error,
+        )
+
+    return Server("atlassify", on_list_tools=list_tools, on_call_tool=call_tool)
+```
 
 ## Failures and retries
 
@@ -206,13 +382,17 @@ Catch `AtlassianError` for HTTP failures. Inspect `status`, `method`, `url` and
 `body`. `ValidationFailed` adds `error_messages` and `field_errors`.
 Other subclasses are `AuthenticationFailed`, `PermissionDenied`, `NotFound`,
 `Conflict`, `RateLimited`, `ServerError` and `NetworkError`.
+`ReauthorizationRequired` refines `AuthenticationFailed` and
+`InsufficientScope` refines `PermissionDenied`.
 
 `RetryPolicy(max_attempts=4, base_delay=0.5, max_delay=30)` uses exponential
-backoff with jitter. Rate limits honor `Retry-After` on every method.
-`RateLimited.retry_after` reports the final delay. GET, PUT and DELETE retry
+backoff with jitter. Rate limits honor `Retry-After` on every method up to
+`max_retry_after` seconds (default 60). A longer wait raises `RateLimited`
+at once, and `RateLimited.retry_after` reports the requested delay. GET, PUT and DELETE retry
 server and network errors. POST retries those failures only with the explicit
 `idempotent=True` override, which can create duplicates. Inject async
 `on_request` and `on_response` hooks on `HttpxTransport` to observe attempts.
+An upload request carries a stream, so a hook cannot read its body.
 Keep authorization headers, token bodies and customer content out of logs.
 
 ## Development and release
@@ -235,6 +415,7 @@ cover `src` and `tests` with Python 3.12 as the target.
 
 The [Smelt policy](smelt.yml) keeps ADF independent of HTTP and the shared
 core independent of both products. Jira and Confluence can use ADF and core.
+The agent tools build on the product clients and nothing imports them.
 Only the top-level facade combines both clients. Mirror a module such as
 `src/atlassify/jira/meta.py` in `tests/jira/test_meta.py`.
 
@@ -275,5 +456,4 @@ update the [changelog](CHANGELOG.md) and tag the matching version, e.g.
 source distribution and wheel using OIDC.
 
 Versions follow SemVer. Before 1.0, minor versions may introduce breaking
-changes. Markdown conversion, embedded media, OpenTelemetry and user lookup
-are planned for 0.2.
+changes. OpenTelemetry is planned for 0.2.

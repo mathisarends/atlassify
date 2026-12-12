@@ -7,9 +7,11 @@ from atlassify import (
     AtlassianError,
     AuthenticationFailed,
     Conflict,
+    InsufficientScope,
     NotFound,
     PermissionDenied,
     RateLimited,
+    ReauthorizationRequired,
     ServerError,
     ValidationFailed,
 )
@@ -59,3 +61,20 @@ def test_unstructured_validation_error(body: object) -> None:
     assert error.error_messages == []
     assert error.field_errors == {}
     assert error.body == body
+
+
+def test_missing_scope_is_a_permission_problem() -> None:
+    body = {"code": 401, "message": "Unauthorized; scope does not match"}
+    error = response_error(http.Request("GET", URL), http.Response(401, json=body))
+    assert type(error) is InsufficientScope
+    assert isinstance(error, PermissionDenied)
+    assert error.message == "Unauthorized; scope does not match"
+
+
+def test_revoked_grant_asks_for_new_consent() -> None:
+    body = {"error": "invalid_grant", "error_description": "Unknown or invalid refresh token."}
+    request = http.Request("POST", "https://auth.atlassian.com/oauth/token")
+    error = response_error(request, http.Response(403, json=body))
+    assert type(error) is ReauthorizationRequired
+    assert isinstance(error, AuthenticationFailed)
+    assert error.message == "Unknown or invalid refresh token."

@@ -1,3 +1,5 @@
+from datetime import date
+
 import httpx2 as http
 import pytest
 
@@ -96,3 +98,95 @@ async def test_search_is_lazy(atl: Atlassian, server: Server) -> None:
     assert [i.key async for i in issues] == ["SHOP-12", "SHOP-12"]
     assert server.requests[-1].url.params["nextPageToken"] == "a+b"
     assert server.requests[-1].url.params["jql"] == "project = SHOP"
+
+
+async def test_required_system_fields_can_be_supplied(atl: Atlassian, server: Server) -> None:
+    components = {
+        "fieldId": "components",
+        "name": "Components",
+        "required": True,
+        "allowedValues": [{"id": "10000", "name": "Backend"}],
+    }
+    versions = {
+        "fieldId": "fixVersions",
+        "name": "Fix versions",
+        "allowedValues": [{"name": "1.0"}],
+    }
+    environment = {"fieldId": "environment", "name": "Environment"}
+    server.queue({"fields": [components, versions, environment]}, "jira/created", "jira/created")
+    issue = IssueCreate(
+        project="SHOP",
+        issue_type="1",
+        summary="Coupon",
+        components=["Backend"],
+        fix_versions=["1.0"],
+        due_date=date(2026, 12, 31),
+        custom_fields={"Environment": "Production"},
+    )
+    await atl.jira.issues.create(issue)
+    assert server.payload() == {
+        "fields": {
+            "project": {"key": "SHOP"},
+            "issuetype": {"id": "1"},
+            "summary": "Coupon",
+            "components": [{"name": "Backend"}],
+            "fixVersions": [{"name": "1.0"}],
+            "duedate": "2026-12-31",
+            "environment": "Production",
+        }
+    }
+    by_name = issue.model_copy(
+        update={"components": [], "custom_fields": {"Components": ["backend"]}}
+    )
+    await atl.jira.issues.create(by_name)
+    assert server.payload()["fields"]["components"] == [{"id": "10000"}]
+    with pytest.raises(ValidationFailed, match="Components is required"):
+        await atl.jira.issues.create(issue.model_copy(update={"components": []}))
+
+
+async def test_transition_by_status_name(atl: Atlassian, server: Server) -> None:
+    transitions = {
+        "transitions": [
+            {"id": "11", "name": "Start", "to": {"name": "In Progress"}},
+            {"id": "21", "name": "Finish", "to": {"name": "Done"}},
+            {"id": "31", "name": "Close", "to": {"name": "Done"}},
+        ]
+    }
+    server.queue(transitions, http.Response(204), transitions)
+    taken = await atl.jira.issues.transition("SHOP-12", "done")
+    assert (taken.id, taken.status) == ("21", "Done")
+    assert server.payload() == {"transition": {"id": "21"}}
+    with pytest.raises(ValidationFailed, match="Start -> In Progress, Finish -> Done") as ctx:
+        await atl.jira.issues.transition("SHOP-12", "Review")
+    assert ctx.value.url.endswith(KEY)
+    assert server.routes == [
+        ("GET", KEY + "/transitions"),
+        ("POST", KEY + "/transitions"),
+        ("GET", KEY + "/transitions"),
+    ]
+
+
+async def test_links_comments_and_web_url(atl: Atlassian, server: Server) -> None:
+    link_types = [{"id": "1", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"}]
+    server.queue(
+        http.Response(201),
+        {"issueLinkTypes": link_types},
+        {"comments": [fixture("jira/comment")], "startAt": 0, "maxResults": 50, "total": 1},
+    )
+    issues = atl.jira.issues
+    await issues.link("SHOP-1", "SHOP-2", "Blocks")
+    assert server.payload() == {
+        "type": {"name": "Blocks"},
+        "outwardIssue": {"key": "SHOP-1"},
+        "inwardIssue": {"key": "SHOP-2"},
+    }
+    assert [t.outward for t in await issues.link_types()] == ["blocks"]
+    comments = [comment async for comment in issues.comments("SHOP-12", newest_first=True)]
+    assert [comment.id for comment in comments] == ["23"]
+    assert server.requests[-1].url.params["orderBy"] == "-created"
+    assert server.routes == [
+        ("POST", "/rest/api/3/issueLink"),
+        ("GET", "/rest/api/3/issueLinkType"),
+        ("GET", KEY + "/comment"),
+    ]
+    assert issues.web_url("SHOP-12") == "https://example.atlassian.net/browse/SHOP-12"

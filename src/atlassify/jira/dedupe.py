@@ -42,7 +42,7 @@ class CustomFieldFingerprint:
         key = self.field
         if not is_custom_id(key):
             metadata = await resolver.metadata(issue.project, issue.issue_type)
-            key = resolver.custom_id(metadata, key)
+            key = resolver.field_id(metadata, key)
         custom = {**issue.custom_fields, key: fingerprint}
         # Text fields use JQL phrase search. Verify the raw value on every hit.
         predicate = f'cf[{key.removeprefix("customfield_")}] ~ "\\"{fingerprint}\\""'

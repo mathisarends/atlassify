@@ -35,7 +35,7 @@ async def test_meta_offset_and_expiry(
     ("custom", "message"),
     [
         ({}, "Severity is required"),
-        ({"Severity": "Unknown"}, "not allowed"),
+        ({"Severity": "Unknown"}, "not allowed for Severity. Allowed: High, Low"),
         ({"Missing": "High"}, "Unknown or ambiguous"),
         ({"customfield_10042": "Low", "Severity": "High"}, "Duplicate field"),
     ],

@@ -23,7 +23,7 @@ UPLOAD = "/wiki/rest/api/content/12/child/attachment"
         ("get", "GET", PAGE),
         ("update", "PUT", PAGE),
         ("children", "GET", PAGE + "/children"),
-        ("upload", "POST", UPLOAD),
+        ("upload", "PUT", UPLOAD),
         ("upsert", "GET", PAGES),
     ],
 )

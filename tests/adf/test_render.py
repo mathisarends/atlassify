@@ -1,0 +1,93 @@
+from typing import Any
+
+from atlassify import adf
+
+MARKDOWN = """\
+# Checkout *finding*
+
+Users **missed** `coupon` in [the *cart*](https://shop.test/cart).
+
+1. Open the cart
+2. Check out
+   - Look for the field
+   ```sh
+   pay
+   ```
+
+> Quoted feedback
+
+| Step | Result |
+| --- | --- |
+| Pay | ~~ok~~ failed |
+
+---
+
+![chart](https://a.test/c.png)"""
+
+
+def test_markdown_survives_a_round_trip() -> None:
+    assert adf.to_markdown(adf.from_markdown(MARKDOWN)) == MARKDOWN
+
+
+def test_builder_nodes() -> None:
+    document = adf.doc(
+        adf.panel("warning", adf.p("Careful")),
+        adf.expand("Details", adf.p("Hidden"), adf.table(adf.tr("a", "b"))),
+        adf.p(adf.status("New"), " ", adf.mention("1", "@Ann"), adf.hard_break(), "next"),
+        adf.media("file-1", alt="shot"),
+    )
+    assert adf.to_markdown(document) == "\n\n".join(
+        [
+            "> [!WARNING]\n> Careful",
+            "**Details**\n\nHidden\n\n|  |  |\n| --- | --- |\n| a | b |",
+            "[New] @Ann\nnext",
+            "![shot](attachment:file-1)",
+        ]
+    )
+
+
+def test_nodes_without_a_model_keep_their_text() -> None:
+    document: dict[str, Any] = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "taskList",
+                "content": [
+                    {
+                        "type": "taskItem",
+                        "attrs": {"state": "DONE"},
+                        "content": [{"type": "text", "text": "ship"}],
+                    },
+                    {
+                        "type": "taskItem",
+                        "attrs": {"state": "TODO"},
+                        "content": [{"type": "text", "text": "verify"}],
+                    },
+                ],
+            },
+            {
+                "type": "paragraph",
+                "content": [
+                    {"type": "emoji", "attrs": {"shortName": ":tada:"}},
+                    {"type": "date", "attrs": {"timestamp": "1700000000000"}},
+                    {"type": "inlineCard", "attrs": {"url": "https://a.test"}},
+                    {"type": "date", "attrs": {"timestamp": "soon"}},
+                ],
+            },
+            {
+                "type": "layoutSection",
+                "content": [
+                    {
+                        "type": "layoutColumn",
+                        "content": [
+                            {"type": "paragraph", "content": [{"type": "text", "text": "column"}]}
+                        ],
+                    }
+                ],
+            },
+        ],
+    }
+    assert adf.to_markdown(document) == "\n\n".join(
+        ["- [x] ship\n- [ ] verify", ":tada:2023-11-14https://a.testsoon", "column"]
+    )
+    assert adf.to_markdown(None) == ""

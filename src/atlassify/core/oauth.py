@@ -1,14 +1,16 @@
 from collections.abc import Iterable
+from contextlib import AbstractAsyncContextManager
 from time import time
-from typing import Protocol
-from urllib.parse import quote, urlencode
+from typing import Any, Protocol
+from urllib.parse import urlencode
+from weakref import WeakValueDictionary
 
 import anyio
 import httpx2
 from pydantic import BaseModel, ConfigDict, Field
 
-from .auth import Product
-from .errors import AuthenticationFailed, response_error
+from .auth import Product, gateway_url
+from .errors import AuthenticationFailed, ReauthorizationRequired, response_error
 from .models import ResponseModel
 from .retry import RetryPolicy
 from .transport import HttpxTransport, Transport
@@ -21,6 +23,7 @@ class Tokens(BaseModel):
     access_token: str = Field(repr=False, min_length=1)
     refresh_token: str = Field(repr=False, min_length=1)
     expires_at: float
+    scopes: tuple[str, ...] = ()
 
 
 class AccessibleResource(ResponseModel):
@@ -28,6 +31,7 @@ class AccessibleResource(ResponseModel):
     name: str
     url: str
     scopes: list[str]
+    avatar_url: str | None = None
 
     @property
     def cloud_id(self) -> str:
@@ -43,20 +47,31 @@ class TokenStore(Protocol):
         """Atomically replace both tokens and their expiry for this tenant."""
         ...
 
+    def lock(self, tenant_id: str) -> AbstractAsyncContextManager[None]:
+        """Serialize token rotation for this tenant across every client sharing the store."""
+        ...
 
-class InMemoryTokenStore:
+
+class TenantLocks:
+    """Rotation locks for one process. Stores shared by several workers need their own."""
+
     def __init__(self) -> None:
+        self._locks: WeakValueDictionary[str, anyio.Lock] = WeakValueDictionary()
+
+    def lock(self, tenant_id: str) -> anyio.Lock:
+        return self._locks.setdefault(tenant_id, anyio.Lock())
+
+
+class InMemoryTokenStore(TenantLocks):
+    def __init__(self) -> None:
+        super().__init__()
         self._tokens: dict[str, Tokens] = {}
-        self._locks: dict[str, anyio.Lock] = {}
 
     async def load(self, tenant_id: str) -> Tokens | None:
         return self._tokens.get(tenant_id)
 
     async def save(self, tenant_id: str, tokens: Tokens) -> None:
         self._tokens[tenant_id] = tokens
-
-    def refresh_lock(self, tenant_id: str) -> anyio.Lock:
-        return self._locks.setdefault(tenant_id, anyio.Lock())
 
 
 def authorization_url(client_id: str, redirect_uri: str, scopes: Iterable[str], state: str) -> str:
@@ -82,7 +97,9 @@ async def _token(
     payload: dict[str, str], transport: Transport | None, retry: RetryPolicy
 ) -> Tokens:
     request = httpx2.Request("POST", "https://auth.atlassian.com/oauth/token", json=payload)
-    data = (await _send(request, transport, retry)).json()
+    # Atlassian accepts a rotated refresh token again for ten minutes, so a replay is safe.
+    replay = payload["grant_type"] == "refresh_token"
+    data = (await _send(request, transport, retry, idempotent=replay)).json()
     if not data.get("refresh_token") or not data.get("access_token") or "expires_in" not in data:
         raise AuthenticationFailed(
             "Incomplete OAuth token response. Check offline_access consent.",
@@ -93,16 +110,24 @@ async def _token(
         access_token=data["access_token"],
         refresh_token=data["refresh_token"],
         expires_at=time() + float(data["expires_in"]),
+        scopes=tuple(str(data.get("scope") or "").split()),
     )
 
 
 async def _send(
-    request: httpx2.Request, transport: Transport | None, retry: RetryPolicy
+    request: httpx2.Request,
+    transport: Transport | None,
+    retry: RetryPolicy,
+    *,
+    idempotent: bool | None = None,
 ) -> httpx2.Response:
     if transport is None:
-        async with httpx2.AsyncClient(http2=True) as client:
-            return await _send(request, HttpxTransport(client), retry)
-    response = await retry.send(transport, request)
+        owned = HttpxTransport()
+        try:
+            return await _send(request, owned, retry, idempotent=idempotent)
+        finally:
+            await owned.aclose()
+    response = await retry.send(transport, request, idempotent=idempotent)
     if not response.is_success:
         raise response_error(request, response)
     return response
@@ -130,6 +155,17 @@ async def exchange_code(
     )
 
 
+async def accessible_sites(
+    access_token: str, *, transport: Transport | None = None, retry: RetryPolicy = RetryPolicy()
+) -> list[AccessibleResource]:
+    """List each site once. Atlassian returns one entry per product, so scopes are merged."""
+    merged: dict[str, dict[str, Any]] = {}
+    for resource in await accessible_resources(access_token, transport=transport, retry=retry):
+        entry = merged.setdefault(resource.id, {**resource.raw, "scopes": []})
+        entry["scopes"] = list(dict.fromkeys([*entry["scopes"], *resource.scopes]))
+    return [AccessibleResource.model_validate(entry) for entry in merged.values()]
+
+
 async def accessible_resources(
     access_token: str, *, transport: Transport | None = None, retry: RetryPolicy = RetryPolicy()
 ) -> list[AccessibleResource]:
@@ -145,6 +181,8 @@ async def accessible_resources(
 
 
 class OAuth3LO:
+    """Sign requests for one tenant's grant on one site, rotating tokens through the store."""
+
     def __init__(
         self,
         *,
@@ -154,11 +192,9 @@ class OAuth3LO:
         cloud_id: str,
         token_store: TokenStore,
         refresh_skew: float = 60,
-        refresh_lock: anyio.Lock | None = None,
         retry: RetryPolicy = RetryPolicy(),
     ) -> None:
-        if not cloud_id or cloud_id in {".", ".."}:
-            raise ValueError("Select a cloud_id from accessible_resources")
+        gateway_url("jira", cloud_id)
         self.cloud_id = cloud_id
         self.tenant_id = tenant_id
         self._store = token_store
@@ -166,50 +202,54 @@ class OAuth3LO:
         self._client_secret = client_secret
         self._refresh_skew = refresh_skew
         self._retry = retry
-        if refresh_lock is None and isinstance(token_store, InMemoryTokenStore):
-            refresh_lock = token_store.refresh_lock(tenant_id)
-        self._lock = refresh_lock or anyio.Lock()
+        self._cached: Tokens | None = None
 
     def base_url(self, product: Product, site: str | None) -> str:
-        return f"https://api.atlassian.com/ex/{product}/{quote(self.cloud_id, safe='')}"
+        return gateway_url(product, self.cloud_id)
 
     async def _current(
-        self, request: httpx2.Request, transport: Transport, *, rejected: bool
+        self, request: httpx2.Request, transport: Transport, *, rejected: str | None = None
     ) -> Tokens:
-        async with self._lock:
+        async with self._store.lock(self.tenant_id):
             tokens = await self._store.load(self.tenant_id)
             if tokens is None:
-                raise AuthenticationFailed(
+                raise ReauthorizationRequired(
                     "No OAuth tokens stored for this tenant",
                     method=request.method,
                     url=str(request.url),
                 )
-            # Another request may already have rotated the rejected pair.
-            if rejected:
-                if request.headers["Authorization"] != f"Bearer {tokens.access_token}":
-                    return tokens
-            elif time() + self._refresh_skew < tokens.expires_at:
-                return tokens
-            with anyio.CancelScope(shield=True):
-                fresh = await _token(
-                    {
-                        "grant_type": "refresh_token",
-                        "client_id": self._client_id,
-                        "client_secret": self._client_secret,
-                        "refresh_token": tokens.refresh_token,
-                    },
-                    transport,
-                    self._retry,
-                )
-                await self._store.save(self.tenant_id, fresh)
-                return fresh
-            raise AuthenticationFailed("OAuth rotation cancelled")
+            # Another request or worker may already have rotated the pair.
+            if rejected is None:
+                usable = self._fresh(tokens)
+            else:
+                usable = rejected != f"Bearer {tokens.access_token}"
+            if not usable:
+                with anyio.CancelScope(shield=True):
+                    fresh = await _token(
+                        {
+                            "grant_type": "refresh_token",
+                            "client_id": self._client_id,
+                            "client_secret": self._client_secret,
+                            "refresh_token": tokens.refresh_token,
+                        },
+                        transport,
+                        self._retry,
+                    )
+                    tokens = fresh.model_copy(update={"scopes": fresh.scopes or tokens.scopes})
+                    await self._store.save(self.tenant_id, tokens)
+            self._cached = tokens
+            return tokens
+
+    def _fresh(self, tokens: Tokens) -> bool:
+        return time() + self._refresh_skew < tokens.expires_at
 
     async def sign(self, request: httpx2.Request, transport: Transport) -> None:
-        tokens = await self._current(request, transport, rejected=False)
+        tokens = self._cached
+        if tokens is None or not self._fresh(tokens):
+            tokens = await self._current(request, transport)
         request.headers["Authorization"] = f"Bearer {tokens.access_token}"
 
     async def on_unauthorized(self, request: httpx2.Request, transport: Transport) -> bool:
-        tokens = await self._current(request, transport, rejected=True)
+        tokens = await self._current(request, transport, rejected=request.headers["Authorization"])
         request.headers["Authorization"] = f"Bearer {tokens.access_token}"
         return True

@@ -57,8 +57,44 @@ class Page(ResponseModel):
             return json.loads(value) if isinstance(value, str) else value
         return body
 
+    @property
+    def web_path(self) -> str | None:
+        """The page's path below the site's ``/wiki`` prefix."""
+        links = self.raw.get("_links")
+        path = links.get("webui") if is_json_object(links) else None
+        return path if isinstance(path, str) and path else None
+
+    @property
+    def web_url(self) -> str | None:
+        """The page's browser link when Confluence returned its base URL."""
+        links = self.raw.get("_links")
+        base = links.get("base") if is_json_object(links) else None
+        if not isinstance(base, str) or self.web_path is None:
+            return None
+        return base + self.web_path
+
+
+class SearchContent(ResponseModel):
+    id: str
+    type: str | None = None
+
+
+class SearchResult(ResponseModel):
+    title: str
+    excerpt: str = ""
+    url: str | None = None
+    content: SearchContent | None = None
+
 
 class Attachment(ResponseModel):
     id: str
     title: str
     status: str | None = None
+
+    @property
+    def file_id(self) -> str | None:
+        """The media file behind the attachment, needed to show it inside a page."""
+        extensions = self.raw.get("extensions")
+        nested = extensions.get("fileId") if is_json_object(extensions) else None
+        value = self.raw.get("fileId") or nested
+        return str(value) if value else None

@@ -4,16 +4,16 @@ from types import TracebackType
 from typing import Any, Self
 from urllib.parse import quote
 
-import anyio
 import httpx2
 
-from .auth import AuthStrategy, Product
-from .errors import response_error
+from .auth import AuthStrategy, Product, site_origin
+from .errors import response_error, scope_mismatch
+from .multipart import Upload, multipart
 from .retry import RetryPolicy
-from .transport import HttpxTransport, Transport
+from .transport import UPLOAD_TIMEOUT, HttpxTransport, Transport
 
 type Params = Mapping[str, str | int] | str
-type Files = Sequence[str | Path]
+type Files = Sequence[str | Path | Upload]
 
 
 def segment(value: str) -> str:
@@ -63,6 +63,7 @@ class API:
     def __init__(self, client: Client, product: Product) -> None:
         self.client = client
         self.base_url = client.auth.base_url(product, client.site)
+        self.site_url = site_origin(client.site)
 
     async def page(self, path: str, *, params: Params | None = None) -> dict[str, Any]:
         response = await self.request("GET", path, params=params)
@@ -82,33 +83,41 @@ class API:
         token: str = "no-check",
         data: Mapping[str, str] | None = None,
         idempotent: bool | None = None,
+        redirect: bool = False,
     ) -> httpx2.Response:
+        """Send a signed request. With redirect, return a 3xx answer instead of raising."""
+        url = self.base_url + path
         headers = {"Accept": "application/json"}
-        parts: list[tuple[str, tuple[str, bytes]]] | None = None
-        if files is not None:
-            if isinstance(files, str):
-                files = [files]
-            if not files:
-                raise ValueError("Provide at least one attachment")
-            headers["X-Atlassian-Token"] = token
-            parts = []
-            for name in files:
-                path_obj = anyio.Path(name)
-                parts.append(("file", (path_obj.name, await path_obj.read_bytes())))
-        request = httpx2.Request(
-            method,
-            self.base_url + path,
-            params=params,
-            headers=headers,
-            json=json,
-            files=parts,
-            data=data,
-        )
+        if files is None:
+            request = httpx2.Request(
+                method, url, params=params, headers=headers, json=json, data=data
+            )
+        else:
+            stream = await multipart(files, data)
+            # A request built from a stream gets no default headers, so Host is set here.
+            headers |= {
+                "Host": httpx2.URL(url).netloc.decode("ascii"),
+                "X-Atlassian-Token": token,
+                "Content-Type": stream.content_type,
+                "Content-Length": str(stream.content_length),
+            }
+            request = httpx2.Request(
+                method,
+                url,
+                params=params,
+                headers=headers,
+                stream=stream,
+                extensions={"timeout": UPLOAD_TIMEOUT.as_dict()},
+            )
         auth, transport = self.client.auth, self.client.transport
         await auth.sign(request, transport)
         response = await self.client.retry.send(transport, request, idempotent=idempotent)
-        if response.status_code == 401 and await auth.on_unauthorized(request, transport):
+        if (
+            response.status_code == 401
+            and not scope_mismatch(response)
+            and await auth.on_unauthorized(request, transport)
+        ):
             response = await self.client.retry.send(transport, request, idempotent=idempotent)
-        if not response.is_success:
-            raise response_error(request, response)
-        return response
+        if response.is_success or (redirect and response.has_redirect_location):
+            return response
+        raise response_error(request, response)

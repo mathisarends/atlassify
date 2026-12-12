@@ -17,6 +17,7 @@ class AtlassianError(Exception):
         url: str = "",
         body: object = None,
     ) -> None:
+        self.message = message
         self.status = status
         self.method = method
         self.url = url
@@ -53,8 +54,16 @@ class AuthenticationFailed(AtlassianError):
     pass
 
 
+class ReauthorizationRequired(AuthenticationFailed):
+    """The grant is missing, expired or revoked. Restart the consent flow for this tenant."""
+
+
 class PermissionDenied(AtlassianError):
     pass
+
+
+class InsufficientScope(PermissionDenied):
+    """The credential lacks a scope for this operation. Refreshing the token cannot help."""
 
 
 class NotFound(AtlassianError):
@@ -77,13 +86,18 @@ class NetworkError(AtlassianError):
     pass
 
 
-def response_error(request: httpx2.Request, response: httpx2.Response) -> AtlassianError:
+def scope_mismatch(response: httpx2.Response) -> bool:
+    """Atlassian's gateway answers a missing scope with 401 instead of 403."""
+    return response.status_code == 401 and "scope does not match" in response.text
+
+
+def _kind(response: httpx2.Response, body: object) -> type[AtlassianError]:
     status = response.status_code
-    try:
-        body: object = response.json()
-    except ValueError:
-        body = response.text
-    kind: type[AtlassianError] = {
+    if scope_mismatch(response):
+        return InsufficientScope
+    if is_json_object(body) and body.get("error") == "invalid_grant":
+        return ReauthorizationRequired
+    return {
         400: ValidationFailed,
         401: AuthenticationFailed,
         403: PermissionDenied,
@@ -91,6 +105,15 @@ def response_error(request: httpx2.Request, response: httpx2.Response) -> Atlass
         409: Conflict,
         429: RateLimited,
     }.get(status, ServerError if 500 <= status < 600 else AtlassianError)
+
+
+def response_error(request: httpx2.Request, response: httpx2.Response) -> AtlassianError:
+    status = response.status_code
+    try:
+        body: object = response.json()
+    except ValueError:
+        body = response.text
+    kind = _kind(response, body)
     message = response.reason_phrase
     if is_json_object(body):
         message = str(

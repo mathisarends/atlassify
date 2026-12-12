@@ -51,3 +51,28 @@ def test_panels(schema: Validator, kind: n.PanelType) -> None:
     document = a.doc(a.panel(kind, a.p("text"))).model_dump()
     schema.validate(document)
     assert document["content"][0]["attrs"]["panelType"] == kind
+
+
+def test_media_blocks(schema: Validator) -> None:
+    document = a.doc(
+        a.media("file-1", collection="contentId-12", alt="Checkout"),
+        a.ul(a.li("Step", a.image("https://example.org/a.png"))),
+    )
+    data = document.model_dump()
+    schema.validate(data)
+    assert a.Doc.model_validate(data) == document
+    assert data["content"][0] == {
+        "type": "mediaSingle",
+        "attrs": {"layout": "center"},
+        "content": [
+            {
+                "type": "media",
+                "attrs": {
+                    "type": "file",
+                    "id": "file-1",
+                    "collection": "contentId-12",
+                    "alt": "Checkout",
+                },
+            }
+        ],
+    }
