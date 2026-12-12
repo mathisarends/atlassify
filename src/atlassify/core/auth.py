@@ -10,9 +10,17 @@ type Product = Literal["jira", "confluence"]
 
 
 class AuthStrategy(Protocol):
-    def base_url(self, product: Product, site: str | None) -> str: ...
-    async def sign(self, request: httpx2.Request, transport: Transport) -> None: ...
-    async def on_unauthorized(self, request: httpx2.Request, transport: Transport) -> bool: ...
+    def base_url(self, product: Product, site: str | None) -> str:
+        """Return the product's API origin and optional prefix without a trailing slash."""
+        ...
+
+    async def sign(self, request: httpx2.Request, transport: Transport) -> None:
+        """Set credentials on the outgoing request, refreshing them if necessary."""
+        ...
+
+    async def on_unauthorized(self, request: httpx2.Request, transport: Transport) -> bool:
+        """Return true after re-signing a rejected request for a single replay."""
+        ...
 
 
 class BasicTokenAuth:

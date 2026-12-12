@@ -4,7 +4,9 @@ from typing import Any, Literal
 from pydantic import Field, field_validator
 
 from ..adf import Doc
-from ..core.models import RequestModel, ResponseModel
+from ..core import RequestModel, ResponseModel, is_json_object
+
+type _PageStatus = Literal["current", "draft"]
 
 
 class Space(ResponseModel):
@@ -18,7 +20,7 @@ class PageCreate(RequestModel):
     title: str = Field(min_length=1)
     body: Doc
     parent_id: str | None = None
-    status: Literal["current", "draft"] = "current"
+    status: _PageStatus = "current"
 
 
 class PageUpdate(RequestModel):
@@ -27,7 +29,7 @@ class PageUpdate(RequestModel):
     version: int | None = Field(default=None, ge=1)
     message: str | None = None
     parent_id: str | None = None
-    status: Literal["current", "draft"] = "current"
+    status: _PageStatus = "current"
 
 
 class Version(ResponseModel):
@@ -47,9 +49,9 @@ class Page(ResponseModel):
     @field_validator("body", mode="before")
     @classmethod
     def _read_adf(cls, body: object) -> object:
-        if isinstance(body, dict) and "type" not in body:
+        if is_json_object(body) and "type" not in body:
             envelope = body.get("atlas_doc_format", body)
-            if not isinstance(envelope, dict):
+            if not is_json_object(envelope):
                 return None
             value = envelope.get("value")
             return json.loads(value) if isinstance(value, str) else value

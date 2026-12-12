@@ -1,5 +1,6 @@
 from .client import JiraClient
 from .dedupe import CustomFieldFingerprint, Dedupe, DedupeStrategy, Fingerprint, LabelFingerprint
+from .issues import IssuesResource
 from .meta import FieldResolver
 from .models import (
     Attachment,
@@ -31,6 +32,7 @@ __all__ = [
     "IssueRef",
     "IssueType",
     "IssueUpdate",
+    "IssuesResource",
     "JiraClient",
     "LabelFingerprint",
     "RemoteLink",

@@ -44,7 +44,7 @@ type Mark = Annotated[Strong | Em | Code | Strike | Underline | Link, Field(disc
 class Text(Node):
     type: Literal["text"] = "text"
     text: str = Field(min_length=1)
-    marks: list[Mark] = Field(default_factory=list, exclude_if=lambda marks: not marks)
+    marks: list[Mark] = Field(default_factory=list[Mark], exclude_if=lambda marks: not marks)
 
 
 class HardBreak(Node):
@@ -90,7 +90,7 @@ type Inline = Annotated[
 
 class Paragraph(Node):
     type: Literal["paragraph"] = "paragraph"
-    content: list[Inline] = Field(default_factory=list)
+    content: list[Inline] = Field(default_factory=list[Inline])
 
 
 class HeadingAttrs(Node):
@@ -100,7 +100,7 @@ class HeadingAttrs(Node):
 class Heading(Node):
     type: Literal["heading"] = "heading"
     attrs: HeadingAttrs
-    content: list[Inline] = Field(default_factory=list)
+    content: list[Inline] = Field(default_factory=list[Inline])
 
 
 class CodeAttrs(Node):
@@ -110,7 +110,7 @@ class CodeAttrs(Node):
 class CodeBlock(Node):
     type: Literal["codeBlock"] = "codeBlock"
     attrs: CodeAttrs | None = Field(default=None, exclude_if=lambda value: value is None)
-    content: list[Text] = Field(default_factory=list)
+    content: list[Text] = Field(default_factory=list[Text])
 
     @field_validator("content")
     @classmethod

@@ -9,8 +9,8 @@ class Cache[K, V]:
     """Bound the working set and serialize only misses for the same key."""
 
     def __init__(self, ttl: float, limit: int = 1024) -> None:
-        self.ttl = ttl
-        self.limit = limit
+        self._ttl = ttl
+        self._limit = limit
         self._data: OrderedDict[K, tuple[float, V]] = OrderedDict()
         self._locks: WeakValueDictionary[K, anyio.Lock] = WeakValueDictionary()
 
@@ -27,9 +27,9 @@ class Cache[K, V]:
         return None
 
     def put(self, key: K, value: V) -> None:
-        self._data[key] = (monotonic() + self.ttl, value)
+        self._data[key] = (monotonic() + self._ttl, value)
         self._data.move_to_end(key)
-        if len(self._data) > self.limit:
+        if len(self._data) > self._limit:
             self._data.popitem(last=False)
 
     def clear(self) -> None:

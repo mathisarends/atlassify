@@ -3,7 +3,7 @@ from typing import Annotated, Any
 from pydantic import AliasChoices, Field
 
 from ..adf import Doc
-from ..core.models import RequestModel, ResponseModel
+from ..core import RequestModel, ResponseModel
 
 type NonEmpty = Annotated[str, Field(min_length=1)]
 

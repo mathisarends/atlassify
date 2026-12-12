@@ -1,5 +1,4 @@
-from ..core.client import API
-from ..core.errors import NotFound
+from ..core import API, NotFound
 from .models import Space
 
 

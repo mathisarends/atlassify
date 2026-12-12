@@ -1,7 +1,18 @@
-from typing import Any, Self
+from collections.abc import Mapping, Sequence
+from typing import Any, Self, TypeGuard
 
 from pydantic import BaseModel, ConfigDict, ModelWrapValidatorHandler, PrivateAttr, model_validator
 from pydantic.alias_generators import to_camel
+
+
+def is_json_object(value: object) -> TypeGuard[Mapping[object, object]]:
+    """Narrow a decoded object without assuming a schema for its keys or values."""
+    return isinstance(value, dict)
+
+
+def is_json_array(value: object) -> TypeGuard[Sequence[object]]:
+    """Narrow a decoded array while keeping its items untrusted."""
+    return isinstance(value, list)
 
 
 class RequestModel(BaseModel):

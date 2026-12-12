@@ -217,14 +217,35 @@ Keep authorization headers, token bodies and customer content out of logs.
 
 ## Development and release
 
+### House policy
+
+Run the same static checks as CI and the offline tests with
+
 ```sh
 uv sync --locked --all-extras
-uv run ruff check
-uv run ruff format --check
-uv run ty check
+uv run prek run --all-files
 uv run pytest --cov=atlassify
 uv build
 ```
+
+Run `uv run prek install` once to enable the [commit hooks](.pre-commit-config.yml)
+in a checkout. The hooks check the lockfile, Ruff lint and formatting, Smelt,
+ty and Pyright. They leave the source files untouched. Both type checkers
+cover `src` and `tests` with Python 3.12 as the target.
+
+The [Smelt policy](smelt.yml) keeps ADF independent of HTTP and the shared
+core independent of both products. Jira and Confluence can use ADF and core.
+Only the top-level facade combines both clients. Mirror a module such as
+`src/atlassify/jira/meta.py` in `tests/jira/test_meta.py`.
+
+```sh
+uv run smelt context src/atlassify/jira/meta.py --guide
+uv run smelt check --fail-on warning --format concise
+uv run ty check --error-on-warning
+uv run pyright --warnings
+```
+
+### Tests and releases
 
 Local tests use `httpx2.MockTransport`, synthetic fixtures and the official
 ADF schema. [Live tests](tests/test_live.py) are excluded by default. To run

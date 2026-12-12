@@ -1,16 +1,18 @@
 """Run explicitly against a disposable Atlassian Cloud project and space."""
 
 import os
+from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import override
 from uuid import uuid4
 
 import anyio
 import pytest
+from jsonschema.protocols import Validator
 
 from atlassify import Atlassian, BasicTokenAuth, InMemoryTokenStore, OAuth3LO, Tokens, adf
 from atlassify.confluence import PageCreate, PageUpdate
-from atlassify.core.client import API, segment
+from atlassify.core import API, segment
 from atlassify.jira import IssueCreate, IssueUpdate
 
 pytestmark = [pytest.mark.anyio, pytest.mark.live]
@@ -54,7 +56,7 @@ class LiveStore(InMemoryTokenStore):
 
 
 @pytest.mark.parametrize("mode", ["basic", "oauth"])
-async def test_live_round_trip(mode, schema, attachment):
+async def test_live_round_trip(mode: str, schema: Validator, attachment: Path) -> None:
     env = os.environ
     if mode == "basic":
         auth = BasicTokenAuth(env["ATLASSIFY_EMAIL"], env["ATLASSIFY_API_TOKEN"])
@@ -68,7 +70,8 @@ async def test_live_round_trip(mode, schema, attachment):
             tenant_id="live",
             token_store=store,
         )
-    title = f"atlassify contract {uuid4().hex}"
+    run_id = uuid4().hex  # smelt: ignore[TST011] -- Concurrent runs need unique page titles.
+    title = f"atlassify contract {run_id}"
     body = adf.doc(adf.h(2, title), adf.p("Temporary contract test"))
     schema.validate(body.model_dump())
     async with Atlassian(auth=auth, site=env["ATLASSIFY_SITE"]) as atl:
@@ -81,25 +84,27 @@ async def test_live_round_trip(mode, schema, attachment):
                 description=body,
             )
         )
-        try:
+        async with AsyncExitStack() as cleanup:
+            cleanup.push_async_callback(
+                API(atl, "jira").request, "DELETE", f"/rest/api/3/issue/{segment(issue.key)}"
+            )
             assert (await jira.issues.get(issue.key)).fields.summary == title
             await jira.issues.update(issue.key, IssueUpdate(labels=["atlassify-contract"]))
             await jira.issues.add_comment(issue.key, body)
             await jira.issues.add_remote_link(issue.key, "https://example.org/", "Contract")
             assert await jira.attachments.upload(issue.key, [attachment])
-        finally:
-            await API(atl, "jira").request("DELETE", f"/rest/api/3/issue/{segment(issue.key)}")
         space = await conf.spaces.get_by_key(env["ATLASSIFY_SPACE"])
         page = await conf.pages.create(PageCreate(space_id=space.id, title=title, body=body))
-        try:
+        async with AsyncExitStack() as cleanup:
+            cleanup.push_async_callback(
+                API(atl, "confluence").request, "DELETE", f"/wiki/api/v2/pages/{segment(page.id)}"
+            )
             fetched = await conf.pages.get(page.id, body=True)
-            assert fetched.body is not None and fetched.version is not None
+            assert fetched.body is not None
+            assert fetched.version is not None
             changed = await conf.pages.update(
                 page.id, PageUpdate(title=title + " updated", body=body)
             )
-            assert (
-                changed.version is not None and changed.version.number == fetched.version.number + 1
-            )
+            assert changed.version is not None
+            assert changed.version.number == fetched.version.number + 1
             assert await conf.attachments.upload(page.id, [attachment])
-        finally:
-            await API(atl, "confluence").request("DELETE", f"/wiki/api/v2/pages/{segment(page.id)}")

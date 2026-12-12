@@ -2,10 +2,8 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from ..adf import Doc
-from ..core.client import API, segment
-from ..core.errors import Conflict
-from ..core.pagination import CursorPaginator
-from ..core.pagination import Page as PageData
+from ..core import API, Conflict, CursorPaginator, segment
+from ..core import Page as PageData
 from .models import Page, PageCreate, PageUpdate, Space
 from .spaces import SpacesResource
 
@@ -29,46 +27,6 @@ class PagesResource:
     def __init__(self, api: API, spaces: SpacesResource) -> None:
         self._api = api
         self._spaces = spaces
-
-    async def create(self, page: PageCreate, *, idempotent: bool = False) -> Page:
-        response = await self._api.request(
-            "POST", _PAGES, json=_payload(page), idempotent=idempotent
-        )
-        return Page.model_validate(response.json())
-
-    async def get(self, page_id: str, *, body: bool = False) -> Page:
-        params = {"body-format": "atlas_doc_format"} if body else None
-        response = await self._api.request("GET", f"{_PAGES}/{segment(page_id)}", params=params)
-        return Page.model_validate(response.json())
-
-    async def update(self, page_id: str, page: PageUpdate) -> Page:
-        number = page.version
-        path = f"{_PAGES}/{segment(page_id)}"
-        if number is None:
-            current = await self.get(page_id)
-            if current.version is None:
-                raise Conflict(
-                    "Missing current page version",
-                    status=409,
-                    method="PUT",
-                    url=self._api.base_url + path,
-                    body=current.raw,
-                )
-            number = current.version.number + 1
-        version: dict[str, str | int] = {"number": number}
-        if page.message is not None:
-            version["message"] = page.message
-        payload = {**_payload(page), "id": page_id, "version": version}
-        response = await self._api.request("PUT", path, json=payload)
-        return Page.model_validate(response.json())
-
-    def children(self, page_id: str, *, limit: int = 50) -> AsyncIterator[Page]:
-        path = f"{_PAGES}/{segment(page_id)}/children"
-
-        async def fetch(query: str | None) -> PageData:
-            return await self._api.page(path, params={"limit": limit} if query is None else query)
-
-        return aiter(CursorPaginator(fetch, Page.model_validate))
 
     async def upsert(
         self, space: str | Space, title: str, body: Doc, *, parent_id: str | None = None
@@ -99,3 +57,43 @@ class PagesResource:
         return await self.create(
             PageCreate(space_id=space_id, title=title, body=body, parent_id=parent_id)
         )
+
+    async def create(self, page: PageCreate, *, idempotent: bool = False) -> Page:
+        response = await self._api.request(
+            "POST", _PAGES, json=_payload(page), idempotent=idempotent
+        )
+        return Page.model_validate(response.json())
+
+    async def update(self, page_id: str, page: PageUpdate) -> Page:
+        number = page.version
+        path = f"{_PAGES}/{segment(page_id)}"
+        if number is None:
+            current = await self.get(page_id)
+            if current.version is None:
+                raise Conflict(
+                    "Missing current page version",
+                    status=409,
+                    method="PUT",
+                    url=self._api.base_url + path,
+                    body=current.raw,
+                )
+            number = current.version.number + 1
+        version: dict[str, str | int] = {"number": number}
+        if page.message is not None:
+            version["message"] = page.message
+        payload = {**_payload(page), "id": page_id, "version": version}
+        response = await self._api.request("PUT", path, json=payload)
+        return Page.model_validate(response.json())
+
+    async def get(self, page_id: str, *, body: bool = False) -> Page:
+        params = {"body-format": "atlas_doc_format"} if body else None
+        response = await self._api.request("GET", f"{_PAGES}/{segment(page_id)}", params=params)
+        return Page.model_validate(response.json())
+
+    def children(self, page_id: str, *, limit: int = 50) -> AsyncIterator[Page]:
+        path = f"{_PAGES}/{segment(page_id)}/children"
+
+        async def fetch(query: str | None) -> PageData:
+            return await self._api.page(path, params={"limit": limit} if query is None else query)
+
+        return aiter(CursorPaginator(fetch, Page.model_validate))

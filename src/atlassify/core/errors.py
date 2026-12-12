@@ -4,21 +4,7 @@ from math import isfinite
 
 import httpx2
 
-
-def retry_after(value: str | None, now: datetime | None = None) -> float | None:
-    if value is None:
-        return None
-    try:
-        seconds = float(value)
-        return max(0.0, seconds) if isfinite(seconds) else None
-    except ValueError:
-        try:
-            date = parsedate_to_datetime(value)
-            if date.tzinfo is None:
-                date = date.replace(tzinfo=UTC)
-            return max(0.0, (date - (now or datetime.now(UTC))).total_seconds())
-        except (ValueError, TypeError, OverflowError):
-            return None
+from .models import is_json_array, is_json_object
 
 
 class AtlassianError(Exception):
@@ -49,15 +35,18 @@ class ValidationFailed(AtlassianError):
         body: object = None,
     ) -> None:
         super().__init__(message, status=status, method=method, url=url, body=body)
-        data = body if isinstance(body, dict) else {}
-        messages = data.get("errorMessages", [])
-        errors = data.get("errors", {})
-        self.error_messages: list[str] = (
-            [str(m) for m in messages] if isinstance(messages, list) else []
-        )
-        self.field_errors: dict[str, str] = (
-            {str(k): str(v) for k, v in errors.items()} if isinstance(errors, dict) else {}
-        )
+        self.error_messages = _messages(body)
+        self.field_errors = _field_errors(body)
+
+
+def _messages(body: object) -> list[str]:
+    messages = body.get("errorMessages") if is_json_object(body) else None
+    return [str(m) for m in messages] if is_json_array(messages) else []
+
+
+def _field_errors(body: object) -> dict[str, str]:
+    errors = body.get("errors") if is_json_object(body) else None
+    return {str(k): str(v) for k, v in errors.items()} if is_json_object(errors) else {}
 
 
 class AuthenticationFailed(AtlassianError):
@@ -91,7 +80,7 @@ class NetworkError(AtlassianError):
 def response_error(request: httpx2.Request, response: httpx2.Response) -> AtlassianError:
     status = response.status_code
     try:
-        body = response.json()
+        body: object = response.json()
     except ValueError:
         body = response.text
     kind: type[AtlassianError] = {
@@ -103,7 +92,7 @@ def response_error(request: httpx2.Request, response: httpx2.Response) -> Atlass
         429: RateLimited,
     }.get(status, ServerError if 500 <= status < 600 else AtlassianError)
     message = response.reason_phrase
-    if isinstance(body, dict):
+    if is_json_object(body):
         message = str(
             body.get("message")
             or body.get("error_description")
@@ -115,3 +104,20 @@ def response_error(request: httpx2.Request, response: httpx2.Response) -> Atlass
     if isinstance(error, RateLimited):
         error.retry_after = retry_after(response.headers.get("Retry-After"))
     return error
+
+
+def retry_after(value: str | None, now: datetime | None = None) -> float | None:
+    if value is None:
+        return None
+    try:
+        seconds = float(value)
+        return max(0.0, seconds) if isfinite(seconds) else None
+    except ValueError:
+        try:
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=UTC)
+            current = now if now is not None else datetime.now(UTC)
+            return max(0.0, (date - current).total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            return None
