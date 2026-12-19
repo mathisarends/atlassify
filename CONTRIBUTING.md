@@ -23,8 +23,15 @@ core independent of both products. Jira and Confluence can use ADF and core.
 Only the top-level facade combines both clients. Mirror a module such as
 `atlassify/jira/meta.py` in `tests/jira/test_meta.py`.
 
+Use `JsonValue` for JSON fields whose keys come from Atlassian. Build ADF
+with the typed nodes and builders. Keep fallbacks for incomplete or unknown
+nodes in the Markdown renderer so outgoing documents stay strictly validated.
+In async tests, inject a clock or wait for an event instead of sleeping or
+asserting on elapsed time.
+
 ```sh
 uv run smelt context atlassify/jira/meta.py --guide
+uv run smelt check --changed --base origin/main --fail-on warning --format concise
 uv run smelt check --fail-on warning --format concise
 uv run ty check --error-on-warning
 uv run pyright --warnings

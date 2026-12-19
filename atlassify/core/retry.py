@@ -15,8 +15,10 @@ class RetryPolicy:
     """Configure retry attempts and backoff. Both delays are in seconds."""
 
     max_attempts: int = 4
-    base_delay: float = 0.5  # smelt: ignore[MOD010] -- Public keyword in seconds.
-    max_delay: float = 30  # smelt: ignore[MOD010] -- Public keyword in seconds.
+    # smelt: ignore-next[modeling/implicit-duration-unit] -- Public keyword in seconds.
+    base_delay: float = 0.5
+    # smelt: ignore-next[modeling/implicit-duration-unit] -- Public keyword in seconds.
+    max_delay: float = 30
     max_retry_after: float = 60
     sleep: Callable[[float], Awaitable[None]] = anyio.sleep
 

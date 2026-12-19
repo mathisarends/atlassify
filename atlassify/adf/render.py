@@ -3,180 +3,247 @@
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from itertools import chain, groupby
-from typing import Any, cast
+from typing import Annotated, Self
+
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    JsonValue,
+    OnErrorOmit,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
+    field_validator,
+)
+from pydantic.alias_generators import to_camel
 
 from . import nodes as n
 
-type Json = Mapping[str, Any]
+type Json = Mapping[str, JsonValue]
 
 _ALERTS = {"info": "NOTE", "note": "NOTE", "warning": "WARNING", "error": "CAUTION"}
 _WRAPS = {"strong": "**", "em": "*", "strike": "~~"}
+_LISTS = ("bulletList", "orderedList", "taskList")
 
 
 def to_markdown(document: n.Doc | Json | None) -> str:
     """Render any ADF document, including nodes this library has no model for."""
     if document is None:
         return ""
-    data = document.model_dump() if isinstance(document, n.Doc) else document
-    return "\n\n".join("\n".join(lines) for lines in _children(data) if lines)
+    root = _RenderNode.model_validate(document)
+    return "\n".join(_spaced(root))
 
 
-def _panel(node: Json) -> list[str]:  # smelt: ignore[VIS007] -- One renderer per ADF node.
-    alert = _ALERTS.get(str(_attrs(node).get("panelType")), "TIP")
+# smelt: ignore-next[complexity/excess-private-definitions] -- One renderer per ADF node.
+def _fallback(default: object) -> WrapValidator:
+    """Keep the rest of the document when an individual field is malformed."""
+
+    def parse(value: object, validate: ValidatorFunctionWrapHandler) -> object:
+        try:
+            return validate(value)
+        except ValidationError:
+            return default
+
+    return WrapValidator(parse)
+
+
+type _Label = Annotated[str, BeforeValidator(lambda value: "" if value is None else str(value))]
+type _Children[T] = Annotated[tuple[OnErrorOmit[T], ...], _fallback(())]
+
+
+class _Attributes(BaseModel):
+    """Read the fields Markdown uses, allowing extensions and incomplete incoming ADF."""
+
+    model_config = ConfigDict(
+        from_attributes=True, alias_generator=to_camel, validate_by_name=True, frozen=True
+    )
+
+    level: Annotated[int, _fallback(1)] = 1
+    order: Annotated[int, _fallback(1)] = 1
+    panel_type: _Label = ""
+    title: _Label = ""
+    state: _Label = ""
+    text: _Label = ""
+    short_name: _Label = ""
+    url: _Label = ""
+    href: _Label = ""
+    timestamp: _Label = ""
+    alt: _Label = ""
+    id: _Label = ""
+    language: _Label = ""
+
+    @field_validator("level")
+    @classmethod
+    def _heading_level(cls, level: int) -> int:
+        return min(6, max(1, level))
+
+
+class _RenderNode(BaseModel):
+    """A read-only view over both validated nodes and raw Atlassian responses."""
+
+    model_config = ConfigDict(from_attributes=True, frozen=True)
+
+    type: _Label = ""
+    text: _Label = ""
+    attrs: Annotated[_Attributes, _fallback(_Attributes())] = _Attributes()
+    content: _Children[Self] = ()
+    marks: _Children[Self] = ()
+
+    @property
+    def href(self) -> str:
+        for mark in self.marks:
+            if mark.type == "link":
+                return mark.attrs.href
+        return ""
+
+
+def _panel(node: _RenderNode) -> list[str]:
+    alert = _ALERTS.get(node.attrs.panel_type, "TIP")
     return [f"> [!{alert}]", *_quote(node)]
 
 
-def _quote(node: Json) -> list[str]:
+def _quote(node: _RenderNode) -> list[str]:
+    return [f"> {line}".rstrip() for line in _spaced(node)]
+
+
+def _expand(node: _RenderNode) -> list[str]:
+    title = node.attrs.title.strip()
+    lines = _spaced(node)
+    return [f"**{title}**", "", *lines] if title else lines
+
+
+def _spaced(node: _RenderNode) -> list[str]:
     lines: list[str] = []
-    for block in _children(node):
-        lines += ([""] if lines else []) + block
-    return [f"> {line}".rstrip() for line in lines]
-
-
-def _expand(node: Json) -> list[str]:
-    title = str(_attrs(node).get("title") or "").strip()
-    return [*([f"**{title}**", ""] if title else []), *_spaced(node)]
-
-
-def _spaced(node: Json) -> list[str]:
-    lines: list[str] = []
-    for block in _children(node):
-        lines += ([""] if lines else []) + block
+    for child in node.content:
+        block = _block(child)
+        if not block:
+            continue
+        if lines:
+            lines.append("")
+        lines.extend(block)
     return lines
 
 
-def _block(node: Json) -> list[str]:
-    render = _BLOCKS.get(str(node.get("type")))
+def _block(node: _RenderNode) -> list[str]:
+    render = _BLOCKS.get(node.type)
     if render is not None:
         return render(node)
-    nested = list(chain.from_iterable(_children(node)))
-    return nested if _is_container(node) else _inline(node).split("\n")
+    return _nested(node) if _is_container(node) else _paragraph(node)
 
 
-def _numbers(node: Json) -> list[str]:
-    start = int(_attrs(node).get("order", 1))
+def _numbers(node: _RenderNode) -> list[str]:
+    start = node.attrs.order
     return _items(node, lambda index, item: f"{start + index}. ")
 
 
-def _bullets(node: Json) -> list[str]:
+def _bullets(node: _RenderNode) -> list[str]:
     return _items(node, lambda index, item: "- ")
 
 
-def _tasks(node: Json) -> list[str]:
-    def marker(index: int, item: Json) -> str:
-        return "- [x] " if _attrs(item).get("state") == "DONE" else "- [ ] "
+def _tasks(node: _RenderNode) -> list[str]:
+    def marker(index: int, item: _RenderNode) -> str:
+        return "- [x] " if item.attrs.state == "DONE" else "- [ ] "
 
     return _items(node, marker)
 
 
-def _items(node: Json, markers: Callable[[int, Json], str]) -> list[str]:
+def _items(node: _RenderNode, markers: Callable[[int, _RenderNode], str]) -> list[str]:
     lines: list[str] = []
-    for index, item in enumerate(_content(node)):
-        if str(item.get("type")) in _LISTS:
-            lines += ["  " + line for line in _block(item)]
+    for index, item in enumerate(node.content):
+        if item.type in _LISTS:
+            lines.extend("  " + line for line in _block(item))
             continue
         marker = markers(index, item)
-        body = _nested(item) if _is_container(item) else _inline(item).split("\n")
+        body = _nested(item) if _is_container(item) else _paragraph(item)
         indent = " " * len(marker)
-        lines += [(indent if row else marker) + line for row, line in enumerate(body or [""])]
+        lines.extend((indent if row else marker) + line for row, line in enumerate(body or [""]))
     return lines
 
 
-def _nested(node: Json) -> list[str]:
-    return list(chain.from_iterable(_children(node)))
+def _nested(node: _RenderNode) -> list[str]:
+    return list(chain.from_iterable(_block(child) for child in node.content))
 
 
-def _children(node: Json) -> list[list[str]]:
-    return [_block(child) for child in _content(node)]
+def _is_container(node: _RenderNode) -> bool:
+    return any(child.type in _BLOCKS for child in node.content)
 
 
-def _span(node: Json) -> str:
-    kind = str(node.get("type"))
-    render = _SPANS.get(kind)
+def _span(node: _RenderNode) -> str:
+    render = _SPANS.get(node.type)
     if render is not None:
         return render(node)
-    attrs = _attrs(node)
-    label = attrs.get("text") or attrs.get("shortName") or attrs.get("url")
-    return str(label) if label else _inline(node)
+    attrs = node.attrs
+    return attrs.text or attrs.short_name or attrs.url or _inline(node)
 
 
-def _paragraph(node: Json) -> list[str]:
+def _paragraph(node: _RenderNode) -> list[str]:
     return _inline(node).split("\n")
 
 
-def _heading(node: Json) -> list[str]:
-    level = min(6, max(1, int(_attrs(node).get("level", 1))))
-    return ["#" * level + " " + _inline(node).replace("\n", " ")]
+def _heading(node: _RenderNode) -> list[str]:
+    prefix = "#" * node.attrs.level
+    title = _inline(node).replace("\n", " ")
+    return [f"{prefix} {title}"]
 
 
-def _inline(node: Json) -> str:
+def _inline(node: _RenderNode) -> str:
     parts: list[str] = []
-    for href, group in groupby(_content(node), _href):
+    for href, group in groupby(node.content, key=lambda child: child.href):
         text = "".join(_span(child) for child in group)
         parts.append(f"[{text}]({href})" if href else text)
     return "".join(parts)
 
 
-def _table(node: Json) -> list[str]:
-    rows = [_row(row) for row in _content(node)]
-    if not rows:
+def _table(node: _RenderNode) -> list[str]:
+    if not node.content:
         return []
-    first = _content(_content(node)[0])
-    if not all(str(cell.get("type")) == "tableHeader" for cell in first):
+    rows = [_row(row) for row in node.content]
+    if not all(cell.type == "tableHeader" for cell in node.content[0].content):
         rows.insert(0, [""] * len(rows[0]))
     lines = ["| " + " | ".join(row) + " |" for row in rows]
     return [lines[0], "|" + " --- |" * len(rows[0]), *lines[1:]]
 
 
-def _content(node: Json) -> list[Json]:
-    return _objects(node.get("content"))
+def _row(node: _RenderNode) -> list[str]:
+    return [_cell(cell) for cell in node.content]
 
 
-def _href(node: Json) -> str:
-    links = [mark for mark in _objects(node.get("marks")) if mark.get("type") == "link"]
-    return str(_attrs(links[0]).get("href", "")) if links else ""
+def _cell(node: _RenderNode) -> str:
+    lines = [line for line in _spaced(node) if line]
+    return "<br>".join(lines).replace("|", r"\|")
 
 
-def _status(node: Json) -> str:
-    return f"[{_attrs(node).get('text', '')}]"
+def _status(node: _RenderNode) -> str:
+    return f"[{node.attrs.text}]"
 
 
-def _date(node: Json) -> str:
-    timestamp = _attrs(node).get("timestamp")
+def _date(node: _RenderNode) -> str:
+    timestamp = node.attrs.timestamp
     try:
-        return datetime.fromtimestamp(int(str(timestamp)) / 1000, UTC).date().isoformat()
+        return datetime.fromtimestamp(int(timestamp) / 1000, UTC).date().isoformat()
     except (ValueError, OverflowError, OSError):
-        return str(timestamp or "")
+        return timestamp
 
 
-def _media(node: Json) -> str:
-    attrs = _attrs(node)
-    alt = attrs.get("alt") or ""
-    return f"![{alt}]({attrs.get('url') or 'attachment:' + str(attrs.get('id', ''))})"
+def _media_block(node: _RenderNode) -> list[str]:
+    return [_media(child) for child in node.content if child.type == "media"]
 
 
-def _code_block(node: Json) -> list[str]:
-    text = "".join(str(child.get("text", "")) for child in _content(node))
-    return [f"```{_attrs(node).get('language') or ''}", *text.split("\n"), "```"]
+def _media(node: _RenderNode) -> str:
+    attrs = node.attrs
+    target = attrs.url or f"attachment:{attrs.id}"
+    return f"![{attrs.alt}]({target})"
 
 
-def _attrs(node: Json) -> Json:
-    attrs: object = node.get("attrs")
-    return cast("Json", attrs) if isinstance(attrs, Mapping) else {}
+def _code_block(node: _RenderNode) -> list[str]:
+    text = "".join(child.text for child in node.content)
+    return [f"```{node.attrs.language}", *text.split("\n"), "```"]
 
 
-def _objects(value: object) -> list[Json]:
-    items = cast("list[object]", value) if isinstance(value, list) else []
-    return [cast("Json", item) for item in items if isinstance(item, Mapping)]
-
-
-def _is_container(node: Json) -> bool:
-    return any(str(child.get("type")) in _BLOCKS for child in _content(node))
-
-
-def _marked(node: Json) -> str:
-    text = str(node.get("text", ""))
-    kinds = {str(mark.get("type")) for mark in _objects(node.get("marks"))}
+def _marked(node: _RenderNode) -> str:
+    text = node.text
+    kinds = {mark.type for mark in node.marks}
     if "code" in kinds:
         return f"`{text}`"
     core = text.strip()
@@ -189,28 +256,15 @@ def _marked(node: Json) -> str:
     return lead + core + text[len(text.rstrip()) :]
 
 
-def _break(node: Json) -> str:
+def _break(node: _RenderNode) -> str:
     return "\n"
 
 
-def _rule(node: Json) -> list[str]:
+def _rule(node: _RenderNode) -> list[str]:
     return ["---"]
 
 
-def _row(node: Json) -> list[str]:
-    return [_cell(cell) for cell in _content(node)]
-
-
-def _cell(node: Json) -> str:
-    lines = [line for line in _spaced(node) if line]
-    return "<br>".join(lines).replace("|", "\\|")
-
-
-def _media_block(node: Json) -> list[str]:
-    return [_media(child) for child in _content(node) if child.get("type") == "media"]
-
-
-_SPANS: dict[str, Callable[[Json], str]] = {
+_SPANS: dict[str, Callable[[_RenderNode], str]] = {
     "text": _marked,
     "hardBreak": _break,
     "status": _status,
@@ -218,21 +272,20 @@ _SPANS: dict[str, Callable[[Json], str]] = {
     "media": _media,
     "mediaInline": _media,
 }
-_LISTS = ("bulletList", "orderedList", "taskList")
-_BLOCKS: dict[str, Callable[[Json], list[str]]] = {
+_BLOCKS: dict[str, Callable[[_RenderNode], list[str]]] = {
     "paragraph": _paragraph,
     "heading": _heading,
     "bulletList": _bullets,
     "orderedList": _numbers,
-    "taskList": _tasks,
-    "decisionList": _bullets,
-    "codeBlock": _code_block,
     "blockquote": _quote,
-    "panel": _panel,
+    "codeBlock": _code_block,
     "rule": _rule,
+    "panel": _panel,
     "expand": _expand,
     "nestedExpand": _expand,
     "table": _table,
+    "taskList": _tasks,
+    "decisionList": _bullets,
     "mediaSingle": _media_block,
     "mediaGroup": _media_block,
 }

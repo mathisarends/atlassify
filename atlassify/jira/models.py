@@ -1,9 +1,9 @@
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, JsonValue
 
-from ..adf import Doc
+from ..adf import Doc, IncomingDoc
 from ..core import RequestModel, ResponseModel, is_json_object
 
 type NonEmpty = Annotated[str, Field(min_length=1)]
@@ -21,7 +21,7 @@ class IssueCreate(RequestModel):
     components: list[str] = Field(default_factory=list)
     fix_versions: list[str] = Field(default_factory=list)
     due_date: date | None = None
-    custom_fields: dict[str, Any] = Field(
+    custom_fields: dict[str, JsonValue | Doc] = Field(
         default_factory=dict,
         description="Any other field on the create screen, keyed by display name or field ID.",
     )
@@ -39,7 +39,7 @@ class IssueUpdate(RequestModel):
     components: list[str] | None = None
     fix_versions: list[str] | None = None
     due_date: date | None = None
-    custom_fields: dict[str, Any] = Field(default_factory=dict)
+    custom_fields: dict[str, JsonValue | Doc] = Field(default_factory=dict)
 
 
 class IssueType(ResponseModel):
@@ -59,7 +59,7 @@ class FieldMeta(ResponseModel):
     name: str
     required: bool = False
     has_default_value: bool = False
-    allowed_values: list[Any] | None = None
+    allowed_values: list[JsonValue] | None = None
     field_schema: FieldSchema | None = Field(default=None, alias="schema")
 
     @property
@@ -109,7 +109,7 @@ class Attachment(ResponseModel):
 
 class IssueFields(ResponseModel):
     summary: str | None = None
-    description: Doc | dict[str, Any] | None = None
+    description: IncomingDoc | None = None
     labels: list[str] = Field(default_factory=list)
     priority: NamedValue | None = None
     assignee: User | None = None
@@ -134,7 +134,7 @@ class CreateResult(ResponseModel):
 
 class Comment(ResponseModel):
     id: str
-    body: Doc | dict[str, Any] | None = None
+    body: IncomingDoc | None = None
     author: User | None = None
     created: str | None = None
 
