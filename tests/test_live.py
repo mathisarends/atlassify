@@ -70,7 +70,8 @@ async def test_live_round_trip(mode: str, schema: Validator, attachment: Path) -
             tenant_id="live",
             token_store=store,
         )
-    run_id = uuid4().hex  # smelt: ignore[TST011] -- Concurrent runs need unique page titles.
+    # smelt: ignore-next[tests/nondeterministic-data] -- Concurrent runs need unique page titles.
+    run_id = uuid4().hex
     title = f"atlassify contract {run_id}"
     body = adf.doc(adf.h(2, title), adf.p("Temporary contract test"))
     schema.validate(body.model_dump())

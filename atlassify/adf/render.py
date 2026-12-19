@@ -21,7 +21,8 @@ def to_markdown(document: n.Doc | Json | None) -> str:
     return "\n\n".join("\n".join(lines) for lines in _children(data) if lines)
 
 
-def _panel(node: Json) -> list[str]:  # smelt: ignore[VIS007] -- One renderer per ADF node.
+# smelt: ignore-next[complexity/excess-private-definitions] -- One renderer per ADF node.
+def _panel(node: Json) -> list[str]:
     alert = _ALERTS.get(str(_attrs(node).get("panelType")), "TIP")
     return [f"> [!{alert}]", *_quote(node)]
 

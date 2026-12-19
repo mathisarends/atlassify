@@ -9,7 +9,8 @@ from markdown_it.tree import SyntaxTreeNode
 
 from . import nodes as n
 
-type _Json = dict[str, Any]  # smelt: ignore[VIS007] -- One converter per Markdown node.
+# smelt: ignore-next[complexity/excess-private-definitions] -- One converter per Markdown node.
+type _Json = dict[str, Any]
 
 _PARSER = MarkdownIt("commonmark")
 _PARSER.enable(["table", "strikethrough"])
