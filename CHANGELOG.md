@@ -17,6 +17,8 @@
 - Uploads from bytes or paths that stream from disk, with a longer timeout.
   Confluence uploads replace files of the same name.
 - Media nodes, `adf.from_markdown` and `adf.to_markdown`.
+- Markdown rendering uses 1 when it cannot read a heading level or the
+  starting number of an ordered list.
 - Jira system fields on create, projects, users, transitions, issue links,
   comment reads and browser links. Confluence space list, CQL search and
   browser links.

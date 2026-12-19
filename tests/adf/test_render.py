@@ -1,4 +1,4 @@
-from typing import Any
+from pydantic import JsonValue
 
 from atlassify import adf
 
@@ -46,8 +46,29 @@ def test_builder_nodes() -> None:
     )
 
 
+def test_invalid_heading_and_list_attributes_keep_their_text() -> None:
+    document: dict[str, JsonValue] = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "heading",
+                "attrs": {"level": "high"},
+                "content": [{"type": "text", "text": "Steps"}],
+            },
+            {
+                "type": "orderedList",
+                "attrs": {"order": None},
+                "content": [
+                    {"type": "listItem", "content": [{"type": "text", "text": "Test"}]},
+                ],
+            },
+        ],
+    }
+    assert adf.to_markdown(document) == "# Steps\n\n1. Test"
+
+
 def test_nodes_without_a_model_keep_their_text() -> None:
-    document: dict[str, Any] = {
+    document: dict[str, JsonValue] = {
         "type": "doc",
         "content": [
             {

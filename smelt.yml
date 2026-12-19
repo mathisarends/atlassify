@@ -143,3 +143,9 @@ rules:
   tests/fixture-shadowing: warning
   tests/parameter-dependent-branch: warning
   tests/inline-cleanup: warning
+
+# Keep document conversions typed even before a Doc has been validated.
+overrides:
+  - match: atlassify.adf
+    rules:
+      typing/untyped-dict-return: warning

@@ -3,11 +3,13 @@
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from itertools import chain, groupby
-from typing import Any, cast
+from typing import cast
+
+from pydantic import JsonValue
 
 from . import nodes as n
 
-type Json = Mapping[str, Any]
+type Json = Mapping[str, JsonValue]
 
 _ALERTS = {"info": "NOTE", "note": "NOTE", "warning": "WARNING", "error": "CAUTION"}
 _WRAPS = {"strong": "**", "em": "*", "strike": "~~"}
@@ -55,7 +57,7 @@ def _block(node: Json) -> list[str]:
 
 
 def _numbers(node: Json) -> list[str]:
-    start = int(_attrs(node).get("order", 1))
+    start = _integer_attr(node, "order")
     return _items(node, lambda index, item: f"{start + index}. ")
 
 
@@ -98,7 +100,7 @@ def _span(node: Json) -> str:
         return render(node)
     attrs = _attrs(node)
     label = attrs.get("text") or attrs.get("shortName") or attrs.get("url")
-    return str(label) if label else _inline(node)
+    return str(label) if bool(label) else _inline(node)
 
 
 def _paragraph(node: Json) -> list[str]:
@@ -106,7 +108,7 @@ def _paragraph(node: Json) -> list[str]:
 
 
 def _heading(node: Json) -> list[str]:
-    level = min(6, max(1, int(_attrs(node).get("level", 1))))
+    level = min(6, max(1, _integer_attr(node, "level")))
     return ["#" * level + " " + _inline(node).replace("\n", " ")]
 
 
@@ -161,14 +163,23 @@ def _code_block(node: Json) -> list[str]:
     return [f"```{_attrs(node).get('language') or ''}", *text.split("\n"), "```"]
 
 
+def _integer_attr(node: Json, name: str) -> int:
+    value = _attrs(node).get(name)
+    try:
+        return int(value) if isinstance(value, (int, float, str)) else 1
+    except (ValueError, OverflowError):
+        return 1
+
+
 def _attrs(node: Json) -> Json:
-    attrs: object = node.get("attrs")
-    return cast("Json", attrs) if isinstance(attrs, Mapping) else {}
+    attrs = node.get("attrs")
+    return cast("Json", attrs) if isinstance(attrs, Mapping) else dict[str, JsonValue]()
 
 
-def _objects(value: object) -> list[Json]:
-    items = cast("list[object]", value) if isinstance(value, list) else []
-    return [cast("Json", item) for item in items if isinstance(item, Mapping)]
+def _objects(value: JsonValue) -> list[Json]:
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, Mapping)]
 
 
 def _is_container(node: Json) -> bool:

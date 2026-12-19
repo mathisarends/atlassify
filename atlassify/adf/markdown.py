@@ -2,15 +2,16 @@
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import cast
 
 from markdown_it import MarkdownIt
 from markdown_it.tree import SyntaxTreeNode
+from pydantic import JsonValue
 
 from . import nodes as n
 
 # smelt: ignore-next[complexity/excess-private-definitions] -- One converter per Markdown node.
-type _Json = dict[str, Any]
+type _Json = dict[str, str | Mapping[str, JsonValue] | list[_Json]]
 
 _PARSER = MarkdownIt("commonmark")
 _PARSER.enable(["table", "strikethrough"])
@@ -119,7 +120,7 @@ class _Converter:
     def _figure(self, image: SyntaxTreeNode) -> _Json | None:
         source = str(image.attrs.get("src", ""))
         if source in self.media:
-            return self.media[source].model_dump()
+            return cast("_Json", self.media[source].model_dump())
         if not source.startswith(("http://", "https://")):
             return None
         attrs = {"type": "external", "url": source}
@@ -139,7 +140,7 @@ class _Converter:
         result: list[_Json] = []
         for node in nodes:
             if node.type in _MARKS:
-                mark = {"type": _MARKS[node.type]}
+                mark: _Json = {"type": _MARKS[node.type]}
                 extra = () if mark in marks else (mark,)
                 result += self.inline(node.children, (*marks, *extra), skip=skip)
             elif node.type == "link":
