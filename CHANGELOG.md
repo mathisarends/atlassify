@@ -5,6 +5,8 @@
 - Async clients for Jira Cloud v3 and Confluence Cloud v2 with a shared HTTP/2 pool.
 - Basic API tokens and OAuth 2.0 (3LO) with rotating refresh tokens.
 - Typed ADF documents, issue creation metadata and duplicate checks.
+- Jira custom fields validate JSON values and ADF documents when creating
+  or updating issues. Other Python objects raise a validation error.
 - Versioned page updates, title-based upsert, remote links, comments and attachments.
 - `OAuthApp` serves many tenants over one pool. Token stores provide a rotation
   lock, tokens are cached in memory and carry their scopes.

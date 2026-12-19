@@ -1,9 +1,9 @@
 import json
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import Field, field_validator
 
-from ..adf import Doc
+from ..adf import Doc, IncomingDoc
 from ..core import RequestModel, ResponseModel, is_json_object
 
 type _PageStatus = Literal["current", "draft"]
@@ -44,7 +44,7 @@ class Page(ResponseModel):
     parent_id: str | None = None
     status: str | None = None
     version: Version | None = None
-    body: Doc | dict[str, Any] | None = None
+    body: IncomingDoc | None = None
 
     @field_validator("body", mode="before")
     @classmethod

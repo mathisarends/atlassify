@@ -31,12 +31,13 @@ from .builder import (
     underline,
 )
 from .markdown import from_markdown, image_sources
-from .nodes import Block, Doc, Inline, Mark, MediaSingle
+from .nodes import Block, Doc, IncomingDoc, Inline, Mark, MediaSingle
 from .render import to_markdown
 
 __all__ = [
     "Block",
     "Doc",
+    "IncomingDoc",
     "Inline",
     "Mark",
     "MediaSingle",

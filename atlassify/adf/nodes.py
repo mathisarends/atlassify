@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 
 class Node(BaseModel):
@@ -263,3 +263,7 @@ class Doc(Node):
 
     def to_json_string(self) -> str:
         return self.model_dump_json()
+
+
+# Prefer a typed document even when the JSON fallback would also validate.
+type IncomingDoc = Annotated[Doc | dict[str, JsonValue], Field(union_mode="left_to_right")]

@@ -17,7 +17,9 @@ the `Atlassian` facade.
 - `IssueCreate` has `components`, `fix_versions` and `due_date` next to
   `labels`, `priority`, `assignee_account_id` and `parent`. `custom_fields`
   takes any other field on the screen by display name or ID, system fields
-  included, e.g. `{"Environment": "Production"}`.
+  included, e.g. `{"Environment": "Production"}`. Both `IssueCreate` and
+  `IssueUpdate` accept JSON values or an `adf.Doc` for each custom field.
+  Use `None` to clear a field on update.
 - `jira.issues.get(key, fields=["summary", "labels"])` returns an `Issue`.
   Use `issue.fields.summary` for typed values and `issue.fields.raw` for
   unmodeled fields. `IssueRef.url` is Jira's API self link.

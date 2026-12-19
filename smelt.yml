@@ -96,6 +96,7 @@ rules:
   typing/implicit-keyword-contract: warning
   typing/prefer-inline-type-parameters: warning
   typing/literal-duplicates-enum: warning
+  typing/untyped-dict-field: warning
 
   complexity/excess-module-imports: warning
   complexity/excess-positional-parameters: {severity: warning, max: 4}

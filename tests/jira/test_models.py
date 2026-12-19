@@ -1,6 +1,47 @@
 import pytest
+from pydantic import ValidationError
 
-from atlassify.jira import FieldMeta, Transition
+from atlassify import adf
+from atlassify.jira import Comment, FieldMeta, IssueCreate, IssueFields, IssueUpdate, Transition
+
+
+def test_custom_fields_keep_json_and_documents_distinct() -> None:
+    document = adf.doc(adf.p("Checkout"))
+    issue = IssueCreate(
+        project="SHOP",
+        issue_type="Bug",
+        summary="Coupon",
+        custom_fields={
+            "Details": document,
+            "Metadata": {"content": []},
+            "Values": [False, 0, None],
+        },
+    )
+    assert issue.custom_fields["Details"] == document
+    assert issue.model_dump()["custom_fields"] == {
+        "Details": document.model_dump(),
+        "Metadata": {"content": []},
+        "Values": [False, 0, None],
+    }
+
+
+def test_custom_fields_reject_non_json_values() -> None:
+    with pytest.raises(ValidationError, match=r"custom_fields\.Severity"):
+        IssueUpdate.model_validate({"custom_fields": {"Severity": object()}})
+
+
+def test_incoming_documents_fall_back_to_json_only_for_unsupported_nodes() -> None:
+    known = adf.doc(adf.p("Checkout"))
+    comment = Comment.model_validate({"id": "23", "body": known.model_dump()})
+    assert comment.body == known
+
+    extended: dict[str, object] = {
+        "type": "doc",
+        "version": 1,
+        "content": [{"type": "taskList", "content": []}],
+    }
+    fields = IssueFields.model_validate({"description": extended})
+    assert fields.description == extended
 
 
 def test_option_labels() -> None:
