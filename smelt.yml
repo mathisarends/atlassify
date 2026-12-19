@@ -144,7 +144,7 @@ rules:
   tests/parameter-dependent-branch: warning
   tests/inline-cleanup: warning
 
-# Keep document conversions typed even before a Doc has been validated.
+# Keep the ADF converters working with typed nodes throughout.
 overrides:
   - match: atlassify.adf
     rules:

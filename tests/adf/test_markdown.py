@@ -122,6 +122,23 @@ def test_images_become_media_blocks(schema: Validator) -> None:
     }
 
 
+def test_registered_image_keeps_its_layout_and_uses_alt_text_inside_a_heading() -> None:
+    figure = adf.media("file-1", collection="contentId-42", alt="Uploaded chart")
+    figure.attrs.layout = "wide"
+    source = "# ![Overview](chart.png)\n\n**See ![chart](chart.png)**"
+    document = adf.from_markdown(source, media={"chart.png": figure})
+    assert document == adf.doc(adf.h(1, "Overview"), adf.p(adf.b("See ")), figure)
+
+
+def test_repeated_images_have_independent_layouts() -> None:
+    figure = adf.media("file-1")
+    document = adf.from_markdown("![](chart.png) ![](chart.png)", media={"chart.png": figure})
+    first, second = [node for node in document.content if isinstance(node, adf.MediaSingle)]
+    first.attrs.layout = "wide"
+    assert second.attrs.layout == "center"
+    assert figure.attrs.layout == "center"
+
+
 def test_unsupported_nesting_degrades_to_text() -> None:
     data: dict[str, Any] = adf.from_markdown("- # Title\n  > quote").model_dump()
     item = data["content"][0]["content"][0]
