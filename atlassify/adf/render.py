@@ -1,5 +1,3 @@
-"""Render an ADF document as Markdown for readers that cannot display ADF."""
-
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from itertools import chain, groupby
@@ -28,7 +26,6 @@ _LISTS = ("bulletList", "orderedList", "taskList")
 
 
 def to_markdown(document: n.Doc | Json | None) -> str:
-    """Render any ADF document, including nodes this library has no model for."""
     if document is None:
         return ""
     root = _RenderNode.model_validate(document)
@@ -37,8 +34,6 @@ def to_markdown(document: n.Doc | Json | None) -> str:
 
 # smelt: ignore-next[complexity/excess-private-definitions] -- One renderer per ADF node.
 def _fallback(default: object) -> WrapValidator:
-    """Keep the rest of the document when an individual field is malformed."""
-
     def parse(value: object, validate: ValidatorFunctionWrapHandler) -> object:
         try:
             return validate(value)
@@ -53,8 +48,6 @@ type _Children[T] = Annotated[tuple[OnErrorOmit[T], ...], _fallback(())]
 
 
 class _Attributes(BaseModel):
-    """Read the fields Markdown uses, allowing extensions and incomplete incoming ADF."""
-
     model_config = ConfigDict(
         from_attributes=True, alias_generator=to_camel, validate_by_name=True, frozen=True
     )
@@ -80,8 +73,6 @@ class _Attributes(BaseModel):
 
 
 class _RenderNode(BaseModel):
-    """A read-only view over both validated nodes and raw Atlassian responses."""
-
     model_config = ConfigDict(from_attributes=True, frozen=True)
 
     type: _Label = ""

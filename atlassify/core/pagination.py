@@ -1,15 +1,38 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
-from typing import Any, override
+from typing import override
 from urllib.parse import urlsplit
 
-from .errors import AtlassianError
+from pydantic import Field
 
-type Page = dict[str, Any]
+from .errors import AtlassianError
+from .models import ResponseModel
+
+
+class PageLinks(ResponseModel):
+    next: str | None = None
+
+
+class Page(ResponseModel):
+    start_at: int | None = None
+    max_results: int | None = None
+    total: int | None = None
+    is_last: bool | None = None
+    next_page_token: str | None = None
+    links: PageLinks = Field(default_factory=PageLinks, alias="_links")
+
+    def ends_before(self, start: int, *, count: int) -> bool:
+        if self.total is not None:
+            return start >= self.total
+        if "is_last" in self.model_fields_set:
+            return False
+        return self.max_results is None or count < self.max_results
+
+
 type Fetch[K] = Callable[[K], Awaitable[Page]]
 
 
 class OffsetPaginator[T]:
-    def __init__(self, fetch: Fetch[int], parse: Callable[[Page], T], key: str) -> None:
+    def __init__(self, fetch: Fetch[int], parse: Callable[[object], T], key: str) -> None:
         self._fetch = fetch
         self._parse = parse
         self._key = key
@@ -18,40 +41,37 @@ class OffsetPaginator[T]:
         start = 0
         while True:
             page = await self._fetch(start)
-            items = page.get(self._key, page.get("values", []))
+            items = page.raw.get(self._key, page.raw.get("values", []))
             for item in items:
                 yield self._parse(item)
-            if not items or page.get("isLast"):
+            if not items or page.is_last is True:
                 return
-            next_start = page.get("startAt", start) + len(items)
+            served_from = page.start_at if page.start_at is not None else start
+            next_start = served_from + len(items)
             if next_start <= start:
                 raise AtlassianError("Offset pagination did not advance")
-            if "total" in page:
-                if next_start >= page["total"]:
-                    return
-            elif "isLast" not in page and len(items) < page.get("maxResults", len(items) + 1):
+            if page.ends_before(next_start, count=len(items)):
                 return
             start = next_start
 
 
 class TokenPaginator[T]:
     def __init__(
-        self, fetch: Fetch[str | None], parse: Callable[[Page], T], key: str = "issues"
+        self, fetch: Fetch[str | None], parse: Callable[[object], T], key: str = "issues"
     ) -> None:
         self._fetch = fetch
         self._parse = parse
         self._key = key
 
     def next_token(self, page: Page) -> str | None:
-        token = page.get("nextPageToken")
-        return token if isinstance(token, str) and not page.get("isLast") else None
+        return None if page.is_last is True else page.next_page_token
 
     async def __aiter__(self) -> AsyncIterator[T]:
         token = None
         seen: set[str] = set()
         while True:
             page = await self._fetch(token)
-            for item in page[self._key]:
+            for item in page.raw[self._key]:
                 yield self._parse(item)
             token = self.next_token(page)
             if token is None or token == "":
@@ -62,14 +82,12 @@ class TokenPaginator[T]:
 
 
 class CursorPaginator[T](TokenPaginator[T]):
-    """Follow a Confluence next link, preserving the configured host and resource path."""
-
     def __init__(
-        self, fetch: Fetch[str | None], parse: Callable[[Page], T], key: str = "results"
+        self, fetch: Fetch[str | None], parse: Callable[[object], T], key: str = "results"
     ) -> None:
         super().__init__(fetch, parse, key)
 
     @override
     def next_token(self, page: Page) -> str | None:
-        link = page.get("_links", {}).get("next")
-        return urlsplit(link).query if isinstance(link, str) else None
+        link = page.links.next
+        return urlsplit(link).query if link is not None else None

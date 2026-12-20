@@ -1,7 +1,10 @@
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Protocol
 
 import httpx2
+
+from .errors import InvalidArgument
 
 
 class Transport(Protocol):
@@ -10,7 +13,6 @@ class Transport(Protocol):
         ...
 
 
-# Uploads override this per request. The httpx default of five seconds is too short for both.
 _DEFAULT_TIMEOUT = httpx2.Timeout(30, connect=10)
 UPLOAD_TIMEOUT = httpx2.Timeout(300, connect=10)
 
@@ -44,3 +46,22 @@ class HttpxTransport:
     async def aclose(self) -> None:
         if self._owns_client:
             await self.client.aclose()
+
+
+@dataclass(frozen=True, slots=True)
+class Connection:
+    transport: Transport
+    owned: HttpxTransport | None = None
+
+    async def aclose(self) -> None:
+        if self.owned is not None:
+            await self.owned.aclose()
+
+
+def connect(transport: Transport | None, http_client: httpx2.AsyncClient | None) -> Connection:
+    if transport is None:
+        owned = HttpxTransport(http_client)
+        return Connection(owned, owned)
+    if http_client is not None:
+        raise InvalidArgument("Pass either transport or http_client")
+    return Connection(transport)

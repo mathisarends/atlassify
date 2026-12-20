@@ -1,8 +1,46 @@
-"""The v0.1 subset of Atlassian Document Format."""
-
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
+
+
+class MarkType(StrEnum):
+    STRONG = "strong"
+    EM = "em"
+    CODE = "code"
+    STRIKE = "strike"
+    UNDERLINE = "underline"
+    LINK = "link"
+
+
+class NodeType(StrEnum):
+    TEXT = "text"
+    HARD_BREAK = "hardBreak"
+    MENTION = "mention"
+    STATUS = "status"
+    INLINE_CARD = "inlineCard"
+    PARAGRAPH = "paragraph"
+    HEADING = "heading"
+    CODE_BLOCK = "codeBlock"
+    LIST_ITEM = "listItem"
+    BULLET_LIST = "bulletList"
+    ORDERED_LIST = "orderedList"
+    MEDIA = "media"
+    MEDIA_SINGLE = "mediaSingle"
+    BLOCKQUOTE = "blockquote"
+    RULE = "rule"
+    PANEL = "panel"
+    TABLE_HEADER = "tableHeader"
+    TABLE_CELL = "tableCell"
+    TABLE_ROW = "tableRow"
+    TABLE = "table"
+    EXPAND = "expand"
+    DOC = "doc"
+
+
+class MediaSource(StrEnum):
+    FILE = "file"
+    EXTERNAL = "external"
 
 
 class Node(BaseModel):
@@ -10,23 +48,23 @@ class Node(BaseModel):
 
 
 class Strong(Node):
-    type: Literal["strong"] = "strong"
+    type: Literal[MarkType.STRONG] = MarkType.STRONG
 
 
 class Em(Node):
-    type: Literal["em"] = "em"
+    type: Literal[MarkType.EM] = MarkType.EM
 
 
 class Code(Node):
-    type: Literal["code"] = "code"
+    type: Literal[MarkType.CODE] = MarkType.CODE
 
 
 class Strike(Node):
-    type: Literal["strike"] = "strike"
+    type: Literal[MarkType.STRIKE] = MarkType.STRIKE
 
 
 class Underline(Node):
-    type: Literal["underline"] = "underline"
+    type: Literal[MarkType.UNDERLINE] = MarkType.UNDERLINE
 
 
 class LinkAttrs(Node):
@@ -34,7 +72,7 @@ class LinkAttrs(Node):
 
 
 class Link(Node):
-    type: Literal["link"] = "link"
+    type: Literal[MarkType.LINK] = MarkType.LINK
     attrs: LinkAttrs
 
 
@@ -42,13 +80,13 @@ type Mark = Annotated[Strong | Em | Code | Strike | Underline | Link, Field(disc
 
 
 class Text(Node):
-    type: Literal["text"] = "text"
+    type: Literal[NodeType.TEXT] = NodeType.TEXT
     text: str = Field(min_length=1)
     marks: list[Mark] = Field(default_factory=list[Mark], exclude_if=lambda marks: not marks)
 
 
 class HardBreak(Node):
-    type: Literal["hardBreak"] = "hardBreak"
+    type: Literal[NodeType.HARD_BREAK] = NodeType.HARD_BREAK
 
 
 class MentionAttrs(Node):
@@ -57,7 +95,7 @@ class MentionAttrs(Node):
 
 
 class Mention(Node):
-    type: Literal["mention"] = "mention"
+    type: Literal[NodeType.MENTION] = NodeType.MENTION
     attrs: MentionAttrs
 
 
@@ -70,7 +108,7 @@ class StatusAttrs(Node):
 
 
 class Status(Node):
-    type: Literal["status"] = "status"
+    type: Literal[NodeType.STATUS] = NodeType.STATUS
     attrs: StatusAttrs
 
 
@@ -79,7 +117,7 @@ class CardAttrs(Node):
 
 
 class InlineCard(Node):
-    type: Literal["inlineCard"] = "inlineCard"
+    type: Literal[NodeType.INLINE_CARD] = NodeType.INLINE_CARD
     attrs: CardAttrs
 
 
@@ -89,7 +127,7 @@ type Inline = Annotated[
 
 
 class Paragraph(Node):
-    type: Literal["paragraph"] = "paragraph"
+    type: Literal[NodeType.PARAGRAPH] = NodeType.PARAGRAPH
     content: list[Inline] = Field(default_factory=list[Inline])
 
 
@@ -98,7 +136,7 @@ class HeadingAttrs(Node):
 
 
 class Heading(Node):
-    type: Literal["heading"] = "heading"
+    type: Literal[NodeType.HEADING] = NodeType.HEADING
     attrs: HeadingAttrs
     content: list[Inline] = Field(default_factory=list[Inline])
 
@@ -108,7 +146,7 @@ class CodeAttrs(Node):
 
 
 class CodeBlock(Node):
-    type: Literal["codeBlock"] = "codeBlock"
+    type: Literal[NodeType.CODE_BLOCK] = NodeType.CODE_BLOCK
     attrs: CodeAttrs | None = Field(default=None, exclude_if=lambda value: value is None)
     content: list[Text] = Field(default_factory=list[Text])
 
@@ -120,13 +158,18 @@ class CodeBlock(Node):
         return content
 
 
+type ListBlock = Annotated[
+    Paragraph | BulletList | OrderedList | CodeBlock | MediaSingle, Field(discriminator="type")
+]
+
+
 class ListItem(Node):
-    type: Literal["listItem"] = "listItem"
-    content: list["ListBlock"] = Field(min_length=1)
+    type: Literal[NodeType.LIST_ITEM] = NodeType.LIST_ITEM
+    content: list[ListBlock] = Field(min_length=1)
 
 
 class BulletList(Node):
-    type: Literal["bulletList"] = "bulletList"
+    type: Literal[NodeType.BULLET_LIST] = NodeType.BULLET_LIST
     content: list[ListItem] = Field(min_length=1)
 
 
@@ -135,7 +178,7 @@ class OrderAttrs(Node):
 
 
 class OrderedList(Node):
-    type: Literal["orderedList"] = "orderedList"
+    type: Literal[NodeType.ORDERED_LIST] = NodeType.ORDERED_LIST
     attrs: OrderAttrs | None = Field(default=None, exclude_if=lambda value: value is None)
     content: list[ListItem] = Field(min_length=1)
 
@@ -145,18 +188,18 @@ def _unset(value: object) -> bool:
 
 
 class FileMediaAttrs(Node):
-    """An uploaded file. Jira takes an empty collection, Confluence ``contentId-<page id>``."""
-
-    type: Literal["file"] = "file"
+    type: Literal[MediaSource.FILE] = MediaSource.FILE
     id: str = Field(min_length=1)
-    collection: str = ""
+    collection: str = Field(
+        default="", description="Empty for Jira, `contentId-<page id>` for Confluence."
+    )
     alt: str | None = Field(default=None, exclude_if=_unset)
     width: int | None = Field(default=None, exclude_if=_unset)
     height: int | None = Field(default=None, exclude_if=_unset)
 
 
 class ExternalMediaAttrs(Node):
-    type: Literal["external"] = "external"
+    type: Literal[MediaSource.EXTERNAL] = MediaSource.EXTERNAL
     url: str = Field(min_length=1)
     alt: str | None = Field(default=None, exclude_if=_unset)
     width: int | None = Field(default=None, exclude_if=_unset)
@@ -164,7 +207,7 @@ class ExternalMediaAttrs(Node):
 
 
 class Media(Node):
-    type: Literal["media"] = "media"
+    type: Literal[NodeType.MEDIA] = NodeType.MEDIA
     attrs: Annotated[FileMediaAttrs | ExternalMediaAttrs, Field(discriminator="type")]
 
 
@@ -178,25 +221,18 @@ class MediaSingleAttrs(Node):
 
 
 class MediaSingle(Node):
-    """One image, video or other file shown inline."""
-
-    type: Literal["mediaSingle"] = "mediaSingle"
+    type: Literal[NodeType.MEDIA_SINGLE] = NodeType.MEDIA_SINGLE
     attrs: MediaSingleAttrs = Field(default_factory=MediaSingleAttrs)
     content: list[Media] = Field(min_length=1, max_length=1)
 
 
-type ListBlock = Annotated[
-    Paragraph | BulletList | OrderedList | CodeBlock | MediaSingle, Field(discriminator="type")
-]
-
-
 class Blockquote(Node):
-    type: Literal["blockquote"] = "blockquote"
+    type: Literal[NodeType.BLOCKQUOTE] = NodeType.BLOCKQUOTE
     content: list[ListBlock] = Field(min_length=1)
 
 
 class Rule(Node):
-    type: Literal["rule"] = "rule"
+    type: Literal[NodeType.RULE] = NodeType.RULE
 
 
 type PanelType = Literal["info", "note", "warning", "error", "success"]
@@ -210,7 +246,7 @@ type PanelBlock = Annotated[ListBlock | Heading | Rule, Field(discriminator="typ
 
 
 class Panel(Node):
-    type: Literal["panel"] = "panel"
+    type: Literal[NodeType.PANEL] = NodeType.PANEL
     attrs: PanelAttrs
     content: list[PanelBlock] = Field(min_length=1)
 
@@ -219,24 +255,24 @@ type CellBlock = Annotated[PanelBlock | Panel | Blockquote, Field(discriminator=
 
 
 class TableHeader(Node):
-    type: Literal["tableHeader"] = "tableHeader"
+    type: Literal[NodeType.TABLE_HEADER] = NodeType.TABLE_HEADER
     content: list[CellBlock] = Field(min_length=1)
 
 
 class TableCell(Node):
-    type: Literal["tableCell"] = "tableCell"
+    type: Literal[NodeType.TABLE_CELL] = NodeType.TABLE_CELL
     content: list[CellBlock] = Field(min_length=1)
 
 
 class TableRow(Node):
-    type: Literal["tableRow"] = "tableRow"
+    type: Literal[NodeType.TABLE_ROW] = NodeType.TABLE_ROW
     content: list[Annotated[TableHeader | TableCell, Field(discriminator="type")]] = Field(
         min_length=1
     )
 
 
 class Table(Node):
-    type: Literal["table"] = "table"
+    type: Literal[NodeType.TABLE] = NodeType.TABLE
     content: list[TableRow] = Field(min_length=1)
 
 
@@ -248,7 +284,7 @@ type ExpandBlock = Annotated[CellBlock | Table, Field(discriminator="type")]
 
 
 class Expand(Node):
-    type: Literal["expand"] = "expand"
+    type: Literal[NodeType.EXPAND] = NodeType.EXPAND
     attrs: ExpandAttrs
     content: list[ExpandBlock] = Field(min_length=1)
 
@@ -257,7 +293,7 @@ type Block = Annotated[ExpandBlock | Expand, Field(discriminator="type")]
 
 
 class Doc(Node):
-    type: Literal["doc"] = "doc"
+    type: Literal[NodeType.DOC] = NodeType.DOC
     version: Literal[1] = 1
     content: list[Block]
 
@@ -265,5 +301,4 @@ class Doc(Node):
         return self.model_dump_json()
 
 
-# Prefer a typed document even when the JSON fallback would also validate.
 type IncomingDoc = Annotated[Doc | dict[str, JsonValue], Field(union_mode="left_to_right")]

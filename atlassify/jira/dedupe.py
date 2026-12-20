@@ -2,14 +2,14 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import Literal, Protocol
 
+from atlassify.core import InvalidArgument
+
 from .meta import FieldResolver, is_custom_id
 from .models import IssueCreate
 
 
 @dataclass(frozen=True, slots=True)
 class Fingerprint:
-    """The search predicate and the corresponding issue to create on a miss."""
-
     predicate: str
     issue: IssueCreate
     verify_field: str | None = None
@@ -44,9 +44,10 @@ class CustomFieldFingerprint:
             metadata = await resolver.metadata(issue.project, issue.issue_type)
             key = resolver.field_id(metadata, key)
         custom = {**issue.custom_fields, key: fingerprint}
-        # Text fields use JQL phrase search. Verify the raw value on every hit.
-        predicate = f'cf[{key.removeprefix("customfield_")}] ~ "\\"{fingerprint}\\""'
-        return Fingerprint(predicate, issue.model_copy(update={"custom_fields": custom}), key)
+        phrase_search = f'cf[{key.removeprefix("customfield_")}] ~ "\\"{fingerprint}\\""'
+        return Fingerprint(
+            phrase_search, issue.model_copy(update={"custom_fields": custom}), verify_field=key
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +58,7 @@ class Dedupe:
 
     def __post_init__(self) -> None:
         if not self.key or self.on_duplicate not in ("skip", "comment"):
-            raise ValueError("Provide a stable key and choose skip or comment")
+            raise InvalidArgument("Provide a stable key and choose skip or comment")
 
     @property
     def fingerprint(self) -> str:

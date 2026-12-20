@@ -1,8 +1,9 @@
 from collections.abc import AsyncIterator, Sequence
 from json import dumps
 
-from ..adf import Doc, doc, p
-from ..core import API, OffsetPaginator, Page, TokenPaginator, segment
+from atlassify.adf import Doc, doc, p
+from atlassify.core import API, OffsetPaginator, Page, TokenPaginator, segment
+
 from .cache import Cache
 from .dedupe import Dedupe
 from .meta import FieldResolver, is_custom_id
@@ -118,7 +119,6 @@ class IssuesResource:
         return Comment.model_validate(response.json())
 
     def comments(self, key: str, *, newest_first: bool = False) -> AsyncIterator[Comment]:
-        """Iterate over an issue's comments in order of creation."""
         path = f"{_ISSUE}/{segment(key)}/comment"
         order = "-created" if newest_first else "created"
 
@@ -129,12 +129,10 @@ class IssuesResource:
         return aiter(OffsetPaginator(fetch, Comment.model_validate, "comments"))
 
     async def transition(self, key: str, to: str) -> Transition:
-        """Move an issue. Accepts a transition ID, a transition name or a target status name."""
         available = await self.transitions(key)
         matches = [t for t in available if t.answers(to)]
-        # Several transitions can lead to one status. Any of them satisfies the caller.
-        targets = {t.status for t in matches}
-        if len(targets) != 1:
+        reachable_statuses = {t.status for t in matches}
+        if len(reachable_statuses) != 1:
             names = ", ".join(f"{t.name} -> {t.status}" for t in available)
             raise self.resolver.invalid(
                 {"transition": f"No single transition matches {to!r}. Available: {names}"},
@@ -148,7 +146,6 @@ class IssuesResource:
         return matches[0]
 
     async def transitions(self, key: str) -> list[Transition]:
-        """List the workflow steps the current user may take from the issue's status."""
         response = await self._api.request("GET", f"{_ISSUE}/{segment(key)}/transitions")
         return [Transition.model_validate(item) for item in response.json()["transitions"]]
 
@@ -157,7 +154,6 @@ class IssuesResource:
         return [LinkType.model_validate(item) for item in response.json()["issueLinkTypes"]]
 
     async def link(self, outward: str, inward: str, link_type: str = "Relates") -> None:
-        """Link two issues, read as "outward <outward phrase> inward", e.g. A blocks B."""
         payload = {
             "type": {"name": link_type},
             "outwardIssue": {"key": outward},
@@ -166,6 +162,5 @@ class IssuesResource:
         await self._api.request("POST", "/rest/api/3/issueLink", json=payload)
 
     def web_url(self, key: str) -> str | None:
-        """The issue's browser link, or None when the client was built without a site."""
         site = self._api.site_url
         return f"{site}/browse/{segment(key)}" if site is not None else None

@@ -25,6 +25,10 @@ class AtlassianError(Exception):
         super().__init__(f"{method} {url} ({status}): {message}" if method else message)
 
 
+class InvalidArgument(AtlassianError, ValueError):
+    pass
+
+
 class ValidationFailed(AtlassianError):
     def __init__(
         self,
@@ -55,7 +59,7 @@ class AuthenticationFailed(AtlassianError):
 
 
 class ReauthorizationRequired(AuthenticationFailed):
-    """The grant is missing, expired or revoked. Restart the consent flow for this tenant."""
+    pass
 
 
 class PermissionDenied(AtlassianError):
@@ -63,7 +67,7 @@ class PermissionDenied(AtlassianError):
 
 
 class InsufficientScope(PermissionDenied):
-    """The credential lacks a scope for this operation. Refreshing the token cannot help."""
+    pass
 
 
 class NotFound(AtlassianError):
@@ -87,7 +91,6 @@ class NetworkError(AtlassianError):
 
 
 def scope_mismatch(response: httpx2.Response) -> bool:
-    """Atlassian's gateway answers a missing scope with 401 instead of 403."""
     return response.status_code == 401 and "scope does not match" in response.text
 
 

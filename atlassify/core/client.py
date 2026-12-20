@@ -1,16 +1,17 @@
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Self
+from typing import Self
 from urllib.parse import quote
 
 import httpx2
 
 from .auth import AuthStrategy, Product, site_origin
-from .errors import response_error, scope_mismatch
-from .multipart import Upload, multipart
+from .errors import InvalidArgument, response_error, scope_mismatch
+from .multipart import MultipartStream, Upload, multipart
+from .pagination import Page
 from .retry import RetryPolicy
-from .transport import UPLOAD_TIMEOUT, HttpxTransport, Transport
+from .transport import UPLOAD_TIMEOUT, Transport, connect
 
 type Params = Mapping[str, str | int] | str
 type Files = Sequence[str | Path | Upload]
@@ -18,7 +19,7 @@ type Files = Sequence[str | Path | Upload]
 
 def segment(value: str) -> str:
     if value in ("", ".", ".."):
-        raise ValueError("Expected a non-empty path identifier")
+        raise InvalidArgument("Expected a non-empty path identifier")
     return quote(value, safe="")
 
 
@@ -32,13 +33,8 @@ class Client:
         http_client: httpx2.AsyncClient | None = None,
         retry: RetryPolicy = RetryPolicy(),
     ) -> None:
-        if transport is not None and http_client is not None:
-            raise ValueError("Pass either transport or http_client")
-        self._owned: HttpxTransport | None = None
-        if transport is None:
-            self._owned = HttpxTransport(http_client)
-            transport = self._owned
-        self.transport: Transport = transport
+        self._connection = connect(transport, http_client)
+        self.transport = self._connection.transport
         self.auth = auth
         self.site = site
         self.retry = retry
@@ -55,8 +51,20 @@ class Client:
         await self.aclose()
 
     async def aclose(self) -> None:
-        if self._owned is not None:
-            await self._owned.aclose()
+        await self._connection.aclose()
+
+    async def send(
+        self, request: httpx2.Request, *, idempotent: bool | None = None
+    ) -> httpx2.Response:
+        await self.auth.sign(request, self.transport)
+        response = await self.retry.send(self.transport, request, idempotent=idempotent)
+        if (
+            response.status_code == 401
+            and not scope_mismatch(response)
+            and await self.auth.on_unauthorized(request, self.transport)
+        ):
+            return await self.retry.send(self.transport, request, idempotent=idempotent)
+        return response
 
 
 class API:
@@ -65,12 +73,12 @@ class API:
         self.base_url = client.auth.base_url(product, client.site)
         self.site_url = site_origin(client.site)
 
-    async def page(self, path: str, *, params: Params | None = None) -> dict[str, Any]:
+    async def page(self, path: str, *, params: Params | None = None) -> Page:
         response = await self.request("GET", path, params=params)
-        data: dict[str, Any] = response.json()
+        data = response.json()
         if "next" in response.links:
             data.setdefault("_links", {}).setdefault("next", response.links["next"]["url"])
-        return data
+        return Page.model_validate(data)
 
     async def request(
         self,
@@ -85,22 +93,16 @@ class API:
         idempotent: bool | None = None,
         redirect: bool = False,
     ) -> httpx2.Response:
-        """Send a signed request. With redirect, return a 3xx answer instead of raising."""
         url = self.base_url + path
-        headers = {"Accept": "application/json"}
+        headers = httpx2.Headers({"Accept": "application/json"})
         if files is None:
             request = httpx2.Request(
                 method, url, params=params, headers=headers, json=json, data=data
             )
         else:
             stream = await multipart(files, data)
-            # A request built from a stream gets no default headers, so Host is set here.
-            headers |= {
-                "Host": httpx2.URL(url).netloc.decode("ascii"),
-                "X-Atlassian-Token": token,
-                "Content-Type": stream.content_type,
-                "Content-Length": str(stream.content_length),
-            }
+            headers.update(_headers_missing_from_streams(url, stream))
+            headers["X-Atlassian-Token"] = token
             request = httpx2.Request(
                 method,
                 url,
@@ -109,15 +111,17 @@ class API:
                 stream=stream,
                 extensions={"timeout": UPLOAD_TIMEOUT.as_dict()},
             )
-        auth, transport = self.client.auth, self.client.transport
-        await auth.sign(request, transport)
-        response = await self.client.retry.send(transport, request, idempotent=idempotent)
-        if (
-            response.status_code == 401
-            and not scope_mismatch(response)
-            and await auth.on_unauthorized(request, transport)
-        ):
-            response = await self.client.retry.send(transport, request, idempotent=idempotent)
+        response = await self.client.send(request, idempotent=idempotent)
         if response.is_success or (redirect and response.has_redirect_location):
             return response
         raise response_error(request, response)
+
+
+def _headers_missing_from_streams(url: str, stream: MultipartStream) -> httpx2.Headers:
+    return httpx2.Headers(
+        {
+            "Host": httpx2.URL(url).netloc.decode("ascii"),
+            "Content-Type": stream.content_type,
+            "Content-Length": str(stream.content_length),
+        }
+    )

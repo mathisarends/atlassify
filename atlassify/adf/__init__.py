@@ -1,5 +1,3 @@
-"""Construct typed Atlassian Document Format documents."""
-
 from .builder import (
     b,
     blockquote,

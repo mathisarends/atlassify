@@ -1,5 +1,3 @@
-"""Convert CommonMark with tables and strikethrough to an ADF document."""
-
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
@@ -17,18 +15,12 @@ _BREAKS = ("<br>", "<br/>", "<br />")
 
 
 def from_markdown(source: str, *, media: Mapping[str, n.MediaSingle] | None = None) -> n.Doc:
-    """Build a document from Markdown.
-
-    An image becomes its own block: the node in ``media`` registered under its source, an
-    external image for an http(s) URL, and otherwise its alt text.
-    """
     tree = SyntaxTreeNode(_PARSER.parse(source))
     converter = _Converter(media if media is not None else {})
     return n.Doc(content=list(converter.blocks(tree)))
 
 
 def image_sources(source: str) -> list[str]:
-    """List the image targets in Markdown, so a caller can prepare media nodes for them."""
     tree = SyntaxTreeNode(_PARSER.parse(source))
     return [str(node.attrs.get("src", "")) for node in tree.walk() if node.type == "image"]
 
@@ -77,7 +69,6 @@ class _Converter:
         return content
 
     def _list_blocks(self, node: SyntaxTreeNode) -> Iterator[n.ListBlock]:
-        """Emit blocks allowed inside list items and quotes, flattening unsupported nesting."""
         match node.type:
             case "paragraph":
                 figures: list[n.MediaSingle] = []
@@ -102,8 +93,10 @@ class _Converter:
         items: list[n.ListItem] = []
         for child in node.children:
             content = self._nested(child)
-            # Editors expect text before a nested list.
-            if not content or isinstance(content[0], (n.BulletList, n.OrderedList)):
+            lacks_leading_text = not content or isinstance(
+                content[0], (n.BulletList, n.OrderedList)
+            )
+            if lacks_leading_text:
                 content.insert(0, n.Paragraph())
             items.append(n.ListItem(content=content))
         return items
@@ -134,7 +127,6 @@ class _Converter:
     def _figure(self, image: SyntaxTreeNode) -> n.MediaSingle | None:
         source = str(image.attrs.get("src", ""))
         if source in self.media:
-            # Each occurrence can be resized or aligned independently.
             return self.media[source].model_copy(deep=True)
         if source.startswith(("http://", "https://")):
             return builder.image(source, alt=_plain(image).strip() or None)
@@ -163,9 +155,10 @@ def _leaf(node: SyntaxTreeNode, marks: tuple[n.Mark, ...]) -> n.Inline | None:
         case "softbreak":
             return builder.text(" ", *marks)
         case "code_inline":
-            # ADF allows only a link next to the code mark.
-            links = [mark for mark in marks if isinstance(mark, n.Link)]
-            return builder.text(node.content, n.Code(), *links) if node.content else None
+            allowed_with_code = [mark for mark in marks if isinstance(mark, n.Link)]
+            return (
+                builder.text(node.content, n.Code(), *allowed_with_code) if node.content else None
+            )
         case _:
             text = _plain(node)
             return builder.text(text, *marks) if text else None

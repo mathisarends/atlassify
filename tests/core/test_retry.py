@@ -9,7 +9,7 @@ pytestmark = pytest.mark.anyio
 
 def test_backoff_bounds() -> None:
     assert 0 <= RetryPolicy().delay(1) <= 0.5
-    assert 0 <= RetryPolicy(max_delay=2).delay(30) <= 2
+    assert 0 <= RetryPolicy(max_delay_seconds=2).delay(30) <= 2
     with pytest.raises(ValueError, match="Attempts must be positive"):
         RetryPolicy(max_attempts=0)
 
@@ -72,9 +72,11 @@ async def test_server_error(method: str, override: bool | None, attempts: int) -
     assert len(delays) == attempts - 1
 
 
-@pytest.mark.parametrize(("header", "attempts", "waited"), [("2", 2, [2.0]), ("3600", 1, [])])
+@pytest.mark.parametrize(
+    ("header", "attempts", "waited", "status"), [("2", 2, [2.0], 200), ("3600", 1, [], 429)]
+)
 async def test_retry_after_is_honored_up_to_the_limit(
-    header: str, attempts: int, waited: list[float]
+    header: str, attempts: int, waited: list[float], status: int
 ) -> None:
     calls: list[http.Request] = []
     delays: list[float] = []
@@ -89,6 +91,6 @@ async def test_retry_after_is_honored_up_to_the_limit(
     policy = RetryPolicy(max_retry_after=60, sleep=sleep)
     async with http.AsyncClient(transport=http.MockTransport(handler)) as client:
         response = await policy.send(HttpxTransport(client), http.Request("POST", URL))
-    assert response.status_code == (200 if waited else 429)
+    assert response.status_code == status
     assert len(calls) == attempts
     assert delays == waited

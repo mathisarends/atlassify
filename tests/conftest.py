@@ -88,7 +88,7 @@ async def atl(server: Server) -> AsyncIterator[Atlassian]:
             site="example",
             auth=BasicTokenAuth("a", "b"),
             http_client=client,
-            retry=RetryPolicy(base_delay=0),
+            retry=RetryPolicy(base_delay_seconds=0),
         ) as atl:
             yield atl
         assert not client.is_closed

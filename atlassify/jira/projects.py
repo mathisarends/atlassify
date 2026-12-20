@@ -1,16 +1,16 @@
 from collections.abc import AsyncIterator
 
-from ..core import API, OffsetPaginator, Page
+from atlassify.core import API, OffsetPaginator, Page
+
 from .models import Project
 
 
+# smelt: ignore-next[idioms/prefer-callable-instance] -- Callers use jira.projects.search.
 class ProjectsResource:
     def __init__(self, api: API) -> None:
         self._api = api
 
     def search(self, query: str | None = None) -> AsyncIterator[Project]:
-        """Iterate over the projects the current user can see, filtered by key or name."""
-
         async def fetch(start: int) -> Page:
             params: dict[str, str | int] = {"startAt": start, "maxResults": 50}
             if query is not None:

@@ -1,12 +1,11 @@
-"""Shared ports and infrastructure."""
-
-from .auth import AuthStrategy, BasicTokenAuth
+from .auth import AuthStrategy, BasicTokenAuth, Product, gateway_url
 from .client import API, Client, Files, segment
 from .errors import (
     AtlassianError,
     AuthenticationFailed,
     Conflict,
     InsufficientScope,
+    InvalidArgument,
     NetworkError,
     NotFound,
     PermissionDenied,
@@ -14,13 +13,13 @@ from .errors import (
     ReauthorizationRequired,
     ServerError,
     ValidationFailed,
+    response_error,
 )
 from .models import RequestModel, ResponseModel, is_json_array, is_json_object
 from .multipart import Upload
-from .oauth import InMemoryTokenStore, OAuth3LO, TenantLocks, Tokens, TokenStore
 from .pagination import CursorPaginator, OffsetPaginator, Page, TokenPaginator
 from .retry import RetryPolicy
-from .transport import HttpxTransport, Transport
+from .transport import Connection, HttpxTransport, Transport, connect
 
 __all__ = [
     "API",
@@ -30,31 +29,32 @@ __all__ = [
     "BasicTokenAuth",
     "Client",
     "Conflict",
+    "Connection",
     "CursorPaginator",
     "Files",
     "HttpxTransport",
-    "InMemoryTokenStore",
     "InsufficientScope",
+    "InvalidArgument",
     "NetworkError",
     "NotFound",
-    "OAuth3LO",
     "OffsetPaginator",
     "Page",
     "PermissionDenied",
+    "Product",
     "RateLimited",
     "ReauthorizationRequired",
     "RequestModel",
     "ResponseModel",
     "RetryPolicy",
     "ServerError",
-    "TenantLocks",
     "TokenPaginator",
-    "TokenStore",
-    "Tokens",
     "Transport",
     "Upload",
     "ValidationFailed",
+    "connect",
+    "gateway_url",
     "is_json_array",
     "is_json_object",
+    "response_error",
     "segment",
 ]

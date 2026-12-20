@@ -9,20 +9,25 @@ import anyio
 import httpx2
 from pydantic import BaseModel, ConfigDict, Field
 
-from .auth import Product, gateway_url
-from .errors import AuthenticationFailed, ReauthorizationRequired, response_error
-from .models import ResponseModel
-from .retry import RetryPolicy
-from .transport import HttpxTransport, Transport
+from .core import (
+    AuthenticationFailed,
+    HttpxTransport,
+    InvalidArgument,
+    Product,
+    ReauthorizationRequired,
+    ResponseModel,
+    RetryPolicy,
+    Transport,
+    gateway_url,
+    response_error,
+)
 
 
 class Tokens(BaseModel):
-    """Persist expires_at as UTC seconds since the Unix epoch."""
-
     model_config = ConfigDict(frozen=True)
     access_token: str = Field(repr=False, min_length=1)
     refresh_token: str = Field(repr=False, min_length=1)
-    expires_at: float
+    expires_at: float = Field(description="UTC seconds since the Unix epoch.")
     scopes: tuple[str, ...] = ()
 
 
@@ -52,9 +57,8 @@ class TokenStore(Protocol):
         ...
 
 
+# smelt: ignore-next[idioms/prefer-callable-instance] -- TokenStore prescribes the lock method.
 class TenantLocks:
-    """Rotation locks for one process. Stores shared by several workers need their own."""
-
     def __init__(self) -> None:
         self._locks: WeakValueDictionary[str, anyio.Lock] = WeakValueDictionary()
 
@@ -74,9 +78,11 @@ class InMemoryTokenStore(TenantLocks):
         self._tokens[tenant_id] = tokens
 
 
-def authorization_url(client_id: str, redirect_uri: str, scopes: Iterable[str], state: str) -> str:
+def authorization_url(
+    client_id: str, *, redirect_uri: str, scopes: Iterable[str], state: str
+) -> str:
     if not state:
-        raise ValueError("Supply a random OAuth state bound to the current session")
+        raise InvalidArgument("Supply a random OAuth state bound to the current session")
     if isinstance(scopes, str):
         scopes = scopes.split()
     params = urlencode(
@@ -97,9 +103,9 @@ async def _token(
     payload: dict[str, str], transport: Transport | None, retry: RetryPolicy
 ) -> Tokens:
     request = httpx2.Request("POST", "https://auth.atlassian.com/oauth/token", json=payload)
-    # Atlassian accepts a rotated refresh token again for ten minutes, so a replay is safe.
-    replay = payload["grant_type"] == "refresh_token"
-    data = (await _send(request, transport, retry, idempotent=replay)).json()
+    rotation_can_be_replayed = payload["grant_type"] == "refresh_token"
+    response = await _send(request, transport, retry, idempotent=rotation_can_be_replayed)
+    data = response.json()
     if not data.get("refresh_token") or not data.get("access_token") or "expires_in" not in data:
         raise AuthenticationFailed(
             "Incomplete OAuth token response. Check offline_access consent.",
@@ -158,7 +164,6 @@ async def exchange_code(
 async def accessible_sites(
     access_token: str, *, transport: Transport | None = None, retry: RetryPolicy = RetryPolicy()
 ) -> list[AccessibleResource]:
-    """List each site once. Atlassian returns one entry per product, so scopes are merged."""
     merged: dict[str, dict[str, Any]] = {}
     for resource in await accessible_resources(access_token, transport=transport, retry=retry):
         entry = merged.setdefault(resource.id, {**resource.raw, "scopes": []})
@@ -181,8 +186,6 @@ async def accessible_resources(
 
 
 class OAuth3LO:
-    """Sign requests for one tenant's grant on one site, rotating tokens through the store."""
-
     def __init__(
         self,
         *,
@@ -218,11 +221,11 @@ class OAuth3LO:
                     method=request.method,
                     url=str(request.url),
                 )
-            # Another request or worker may already have rotated the pair.
             if rejected is None:
                 usable = self._fresh(tokens)
             else:
-                usable = rejected != f"Bearer {tokens.access_token}"
+                rotated_elsewhere = rejected != f"Bearer {tokens.access_token}"
+                usable = rotated_elsewhere
             if not usable:
                 with anyio.CancelScope(shield=True):
                     fresh = await _token(

@@ -5,20 +5,19 @@ from urllib.parse import quote, urlsplit
 
 import httpx2
 
+from .errors import InvalidArgument
 from .transport import Transport
 
 type Product = Literal["jira", "confluence"]
 
 
 def gateway_url(product: Product, cloud_id: str) -> str:
-    """Address a site through api.atlassian.com, as OAuth and scoped API tokens require."""
     if not cloud_id or cloud_id in {".", ".."}:
-        raise ValueError("Select a cloud_id from accessible_resources")
+        raise InvalidArgument("Select a cloud_id from accessible_resources")
     return f"https://api.atlassian.com/ex/{product}/{quote(cloud_id, safe='')}"
 
 
 def site_origin(site: str | None) -> str | None:
-    """Return the browser origin for a site slug, host or URL, used to build web links."""
     value = (site or "").strip().rstrip("/")
     if not value:
         return None
@@ -45,8 +44,6 @@ class AuthStrategy(Protocol):
 
 
 class BasicTokenAuth:
-    """Pass cloud_id for an API token with scopes, which only works through the gateway."""
-
     def __init__(self, email: str, api_token: str, *, cloud_id: str | None = None) -> None:
         self._authorization = "Basic " + b64encode(f"{email}:{api_token}".encode()).decode()
         self._cloud_id = cloud_id
@@ -56,7 +53,9 @@ class BasicTokenAuth:
             return gateway_url(product, self._cloud_id)
         slug = (site or "").removeprefix("https://").rstrip("/").removesuffix(".atlassian.net")
         if not re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", slug):
-            raise ValueError("BasicTokenAuth needs an Atlassian site name, e.g. site='example'")
+            raise InvalidArgument(
+                "BasicTokenAuth needs an Atlassian site name, e.g. site='example'"
+            )
         return f"https://{slug}.atlassian.net"
 
     async def sign(self, request: httpx2.Request, transport: Transport) -> None:
