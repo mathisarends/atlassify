@@ -1,26 +1,40 @@
 from collections.abc import AsyncIterator
-from typing import Any
 
-from ..adf import Doc
-from ..core import API, Conflict, CursorPaginator, segment
-from ..core import Page as PageData
+from pydantic import ConfigDict
+from pydantic.alias_generators import to_camel
+
+from atlassify.adf import Doc
+from atlassify.core import API, Conflict, CursorPaginator, RequestModel, segment
+from atlassify.core import Page as PageData
+
 from .models import Page, PageCreate, PageUpdate, SearchResult, Space
 from .spaces import SpacesResource
 
 _PAGES = "/wiki/api/v2/pages"
 
 
-def _payload(page: PageCreate | PageUpdate) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "title": page.title,
-        "status": page.status,
-        "body": {"representation": "atlas_doc_format", "value": page.body.to_json_string()},
-    }
-    if page.parent_id is not None:
-        payload["parentId"] = page.parent_id
-    if isinstance(page, PageCreate):
-        payload["spaceId"] = page.space_id
-    return payload
+class _PageBody(RequestModel):
+    representation: str = "atlas_doc_format"
+    value: str
+
+
+class _NextVersion(RequestModel):
+    number: int
+    message: str | None = None
+
+
+class _PagePayload(RequestModel):
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, serialize_by_alias=True
+    )
+
+    title: str
+    status: str
+    body: _PageBody
+    parent_id: str | None = None
+    space_id: str | None = None
+    id: str | None = None
+    version: _NextVersion | None = None
 
 
 class PagesResource:
@@ -31,7 +45,6 @@ class PagesResource:
     async def upsert(
         self, space: str | Space, title: str, body: Doc, *, parent_id: str | None = None
     ) -> Page:
-        """Accept a Space, a numeric space ID, or a space key."""
         space_id = await self._space_id(space)
         match = await self.find(space_id, title)
         if match is None:
@@ -49,7 +62,6 @@ class PagesResource:
         return space if space.isdecimal() else (await self._spaces.get_by_key(space)).id
 
     async def find(self, space: str | Space, title: str) -> Page | None:
-        """Return the current page with exactly this title in a space."""
         space_id = await self._space_id(space)
 
         async def fetch(query: str | None) -> PageData:
@@ -66,8 +78,6 @@ class PagesResource:
         return None
 
     def search(self, cql: str, *, limit: int = 25) -> AsyncIterator[SearchResult]:
-        """Search with CQL, e.g. ``type = page AND text ~ "checkout"``."""
-
         async def fetch(query: str | None) -> PageData:
             return await self._api.page(
                 "/wiki/rest/api/search",
@@ -77,7 +87,6 @@ class PagesResource:
         return aiter(CursorPaginator(fetch, SearchResult.model_validate))
 
     def web_url(self, item: Page | SearchResult) -> str | None:
-        """The browser link of a page or search hit, or None when the site is unknown."""
         if isinstance(item, SearchResult):
             path, fallback = item.url, None
         else:
@@ -88,8 +97,15 @@ class PagesResource:
         return f"{site}/wiki{path}"
 
     async def create(self, page: PageCreate, *, idempotent: bool = False) -> Page:
+        payload = _PagePayload(
+            title=page.title,
+            status=page.status,
+            body=_PageBody(value=page.body.to_json_string()),
+            parent_id=page.parent_id,
+            space_id=page.space_id,
+        )
         response = await self._api.request(
-            "POST", _PAGES, json=_payload(page), idempotent=idempotent
+            "POST", _PAGES, json=payload.model_dump(exclude_none=True), idempotent=idempotent
         )
         return Page.model_validate(response.json())
 
@@ -107,11 +123,15 @@ class PagesResource:
                     body=current.raw,
                 )
             number = current.version.number + 1
-        version: dict[str, str | int] = {"number": number}
-        if page.message is not None:
-            version["message"] = page.message
-        payload = {**_payload(page), "id": page_id, "version": version}
-        response = await self._api.request("PUT", path, json=payload)
+        payload = _PagePayload(
+            title=page.title,
+            status=page.status,
+            body=_PageBody(value=page.body.to_json_string()),
+            parent_id=page.parent_id,
+            id=page_id,
+            version=_NextVersion(number=number, message=page.message),
+        )
+        response = await self._api.request("PUT", path, json=payload.model_dump(exclude_none=True))
         return Page.model_validate(response.json())
 
     async def get(self, page_id: str, *, body: bool = False) -> Page:

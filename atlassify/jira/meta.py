@@ -3,22 +3,25 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from datetime import date
 from typing import Any
 
-from ..adf import Doc
-from ..core import (
+from pydantic import JsonValue, TypeAdapter
+
+from atlassify.adf import Doc
+from atlassify.core import (
     API,
+    InvalidArgument,
     OffsetPaginator,
     Page,
     ValidationFailed,
-    is_json_array,
-    is_json_object,
     segment,
 )
+
 from .cache import Cache
 from .models import FieldMeta, IssueCreate, IssueType, IssueUpdate
 
 _ISSUE = "/rest/api/3/issue"
 _OPTION_KEYS = ("id", "value", "name", "key")
 _LISTED = 25
+_JSON = TypeAdapter[JsonValue](JsonValue)
 
 
 class CreateMetaResource:
@@ -30,7 +33,7 @@ class CreateMetaResource:
         return self._api.base_url + path
 
     def _pages[T: IssueType | FieldMeta](
-        self, project: str, suffix: str, key: str, model: type[T]
+        self, project: str, model: type[T], *, suffix: str, key: str
     ) -> AsyncIterator[T]:
         path = f"{_ISSUE}/createmeta/{segment(project)}/issuetypes{suffix}"
 
@@ -40,41 +43,41 @@ class CreateMetaResource:
         return aiter(OffsetPaginator(fetch, model.model_validate, key))
 
     def issue_types(self, project: str) -> AsyncIterator[IssueType]:
-        return self._pages(project, "", "issueTypes", IssueType)
+        return self._pages(project, IssueType, suffix="", key="issueTypes")
 
     def fields(self, project: str, issue_type_id: str) -> AsyncIterator[FieldMeta]:
-        return self._pages(project, f"/{segment(issue_type_id)}", "fields", FieldMeta)
+        return self._pages(project, FieldMeta, suffix=f"/{segment(issue_type_id)}", key="fields")
 
 
-def _same(value: object) -> object:
+def _same(value: JsonValue) -> JsonValue:
     return value
 
 
-def _document(value: Doc) -> object:
-    return value.model_dump()
+def _document(value: Doc) -> JsonValue:
+    return _JSON.validate_python(value.model_dump(mode="json"))
 
 
-def _named(value: str) -> object:
+def _named(value: str) -> JsonValue:
     return {"name": value}
 
 
-def _all_named(values: list[str]) -> object:
+def _all_named(values: list[str]) -> JsonValue:
     return [_named(value) for value in values]
 
 
-def _account(value: str) -> object:
+def _account(value: str) -> JsonValue:
     return {"accountId": value}
 
 
-def _issue(value: str) -> object:
+def _issue(value: str) -> JsonValue:
     return {"key": value}
 
 
-def _day(value: date) -> object:
+def _day(value: date) -> JsonValue:
     return value.isoformat()
 
 
-_WIRE: dict[str, tuple[str, Callable[[Any], object]]] = {
+_WIRE: dict[str, tuple[str, Callable[[Any], JsonValue]]] = {
     "summary": ("summary", _same),
     "description": ("description", _document),
     "labels": ("labels", _same),
@@ -87,13 +90,14 @@ _WIRE: dict[str, tuple[str, Callable[[Any], object]]] = {
 }
 
 
-def _system_fields(issue: IssueCreate | IssueUpdate) -> dict[str, Any]:
+def _system_fields(issue: IssueCreate | IssueUpdate) -> dict[str, JsonValue]:
     updating = isinstance(issue, IssueUpdate)
-    fields: dict[str, Any] = {}
+    fields: dict[str, JsonValue] = {}
     for key, (target, wire) in _WIRE.items():
         value = getattr(issue, key)
-        # A create leaves out empty values because the screen may not carry the field.
-        if (key not in issue.model_fields_set) if updating else value in (None, []):
+        maybe_missing_on_create_screen = value in (None, [])
+        omitted = key not in issue.model_fields_set if updating else maybe_missing_on_create_screen
+        if omitted:
             continue
         fields[target] = wire(value) if value is not None else None
     return fields
@@ -103,8 +107,8 @@ def is_custom_id(value: str) -> bool:
     return re.fullmatch(r"customfield_\d+", value) is not None
 
 
-def _option(meta: FieldMeta, value: object) -> object:
-    if is_json_array(value):
+def _option(meta: FieldMeta, value: JsonValue) -> JsonValue:
+    if isinstance(value, list):
         return [_option(meta, item) for item in value]
     allowed = meta.allowed_values
     if allowed is None or len(allowed) == 0:
@@ -117,25 +121,25 @@ def _option(meta: FieldMeta, value: object) -> object:
             return {"value": value}
         return value
     for entry in allowed:
-        if not is_json_object(entry):
+        if not isinstance(entry, dict):
             if entry == value:
                 return value
             continue
-        if is_json_object(value):
+        if isinstance(value, dict):
             if _matches_option(entry, value):
                 return value
         elif any(k in entry and _same_text(entry[k], value) for k in _OPTION_KEYS):
             key = next(k for k in _OPTION_KEYS if k in entry)
             return {key: entry[key]}
     listed = ", ".join(meta.options[:_LISTED])
-    raise ValueError(f"{value!r} is not allowed for {meta.name}. Allowed: {listed}")
+    raise InvalidArgument(f"{value!r} is not allowed for {meta.name}. Allowed: {listed}")
 
 
 def _same_text(left: object, right: object) -> bool:
     return str(left).casefold() == str(right).casefold()
 
 
-def _matches_option(entry: Mapping[object, object], value: Mapping[object, object]) -> bool:
+def _matches_option(entry: Mapping[str, JsonValue], value: Mapping[str, JsonValue]) -> bool:
     keys = value.keys() & {*_OPTION_KEYS, "accountId"}
     return bool(keys) and all(k in entry and str(entry[k]) == str(value[k]) for k in keys)
 
@@ -150,10 +154,10 @@ class FieldResolver:
         self._types.clear()
         self._fields.clear()
 
-    async def create_fields(self, issue: IssueCreate) -> dict[str, Any]:
+    async def create_fields(self, issue: IssueCreate) -> dict[str, JsonValue]:
         type_id = await self.issue_type_id(issue.project, issue.issue_type)
         metadata = await self.metadata(issue.project, type_id)
-        fields = {
+        fields: dict[str, JsonValue] = {
             "project": {"key": issue.project},
             "issuetype": {"id": type_id},
             **_system_fields(issue),
@@ -186,7 +190,6 @@ class FieldResolver:
         return matches[0]
 
     def field_id(self, fields: list[FieldMeta], name: str, *, issue_key: str | None = None) -> str:
-        """Find a screen field, system or custom, by its ID or its display name."""
         matches = [
             f.field_id for f in fields if name in (f.field_id, f.name) or _same_text(f.name, name)
         ]
@@ -209,17 +212,17 @@ class FieldResolver:
 
     def _resolve(
         self,
-        fields: dict[str, Any],
+        fields: dict[str, JsonValue],
         issue: IssueCreate | IssueUpdate,
         metadata: list[FieldMeta],
         *,
         issue_key: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, JsonValue]:
         for name, value in issue.custom_fields.items():
             key = self.field_id(metadata, name, issue_key=issue_key)
             if key in fields:
                 raise self.invalid({name: f"Duplicate field {key}"}, issue_key=issue_key)
-            fields[key] = value.model_dump() if isinstance(value, Doc) else value
+            fields[key] = _document(value) if isinstance(value, Doc) else value
         errors: dict[str, str] = {}
         for meta in metadata:
             key = meta.field_id
@@ -230,16 +233,18 @@ class FieldResolver:
             elif is_custom_id(key) or meta.allowed_values is not None:
                 try:
                     fields[key] = _option(meta, value)
-                except ValueError as exc:
-                    errors[key] = str(exc)
+                except InvalidArgument as exc:
+                    errors[key] = exc.message
         if errors:
             raise self.invalid(errors, issue_key=issue_key)
         return fields
 
     def update_fields(
         self, issue_key: str, issue: IssueUpdate, metadata: list[FieldMeta] | None
-    ) -> dict[str, Any]:
+    ) -> dict[str, JsonValue]:
         fields = _system_fields(issue)
         if metadata is not None:
             return self._resolve(fields, issue, metadata, issue_key=issue_key)
-        return {**fields, **issue.model_dump(include={"custom_fields"})["custom_fields"]}
+        for field_id, value in issue.custom_fields.items():
+            fields[field_id] = _document(value) if isinstance(value, Doc) else value
+        return fields

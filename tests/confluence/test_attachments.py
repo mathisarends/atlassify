@@ -30,6 +30,7 @@ async def test_upload_replaces_files_with_the_same_name(
         {"id": "att1", "title": "shot.png", "extensions": {"fileId": "file-1"}},
         {"id": "att1", "title": "shot.png", "fileId": "file-1"},
     ],
+    ids=["nested in extensions", "top level"],
 )
 async def test_media_node_for_a_page(atl: Atlassian, data: dict[str, object]) -> None:
     node = atl.confluence.attachments.media("12", Attachment.model_validate(data))

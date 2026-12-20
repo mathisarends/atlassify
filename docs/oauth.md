@@ -32,6 +32,8 @@ refresh.
 `OAuth3LO` and the functions in `atlassify.oauth` remain available for custom
 wiring. `oauth.accessible_resources` returns Atlassian's raw list with one
 entry per product, `oauth.accessible_sites` the merged one.
+`oauth.authorization_url(client_id, redirect_uri=..., scopes=..., state=...)`
+builds the consent link without an `OAuthApp`.
 
 ## Token stores
 

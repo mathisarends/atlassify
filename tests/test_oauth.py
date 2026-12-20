@@ -21,7 +21,6 @@ from atlassify import (
     ValidationFailed,
     oauth,
 )
-from atlassify.core import oauth as oauth_flow
 from tests.conftest import fixture
 
 pytestmark = pytest.mark.anyio
@@ -32,7 +31,7 @@ NOW = 1_700_000_000
 
 @pytest.fixture(autouse=True)
 def fixed_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(oauth_flow, "time", lambda: NOW)
+    monkeypatch.setattr(oauth, "time", lambda: NOW)
 
 
 def strategy(store: InMemoryTokenStore) -> OAuth3LO:
@@ -42,7 +41,7 @@ def strategy(store: InMemoryTokenStore) -> OAuth3LO:
         tenant_id="tenant",
         cloud_id="abc",
         token_store=store,
-        retry=RetryPolicy(base_delay=0),
+        retry=RetryPolicy(base_delay_seconds=0),
     )
 
 
@@ -63,7 +62,9 @@ def pair(expires_in: int = 999) -> Tokens:
 
 
 def test_space_delimited_scopes() -> None:
-    url = oauth.authorization_url("app", CALLBACK, "read:jira-work write:jira-work", "state")
+    url = oauth.authorization_url(
+        "app", redirect_uri=CALLBACK, scopes="read:jira-work write:jira-work", state="state"
+    )
     assert parse_qs(urlsplit(url).query)["scope"] == [
         "read:jira-work write:jira-work offline_access"
     ]
@@ -72,7 +73,10 @@ def test_space_delimited_scopes() -> None:
 async def test_consent_resources_and_code() -> None:
     link = urlsplit(
         oauth.authorization_url(
-            "app", CALLBACK, ["read:jira-work", "offline_access"], "state & value"
+            "app",
+            redirect_uri=CALLBACK,
+            scopes=["read:jira-work", "offline_access"],
+            state="state & value",
         )
     )
     assert link.netloc == "auth.atlassian.com"
@@ -210,7 +214,7 @@ async def test_refusal_after_refresh_and_missing_tokens() -> None:
 )
 async def test_exchange_errors(status: int, error: type[Exception]) -> None:
     with pytest.raises(ValueError, match="random OAuth state"):
-        oauth.authorization_url("id", "uri", [], "")
+        oauth.authorization_url("id", redirect_uri="uri", scopes=[], state="")
     async with http.AsyncClient(
         transport=http.MockTransport(lambda r: http.Response(status, json={}))
     ) as client:

@@ -1,5 +1,3 @@
-"""Async clients for Jira and Confluence Cloud."""
-
 from collections import OrderedDict
 from collections.abc import Iterable
 from types import TracebackType
@@ -17,31 +15,27 @@ from .core import (
     Client,
     Conflict,
     HttpxTransport,
-    InMemoryTokenStore,
     InsufficientScope,
+    InvalidArgument,
     NetworkError,
     NotFound,
-    OAuth3LO,
     PermissionDenied,
     RateLimited,
     ReauthorizationRequired,
     RetryPolicy,
     ServerError,
-    TenantLocks,
-    Tokens,
-    TokenStore,
     Transport,
     Upload,
     ValidationFailed,
+    connect,
 )
 from .jira import JiraClient
+from .oauth import InMemoryTokenStore, OAuth3LO, TenantLocks, Tokens, TokenStore
 
 _MAX_SITES = 256
 
 
 class Atlassian(Client):
-    """Jira and Confluence clients sharing one transport and auth strategy."""
-
     def __init__(
         self,
         *,
@@ -70,8 +64,6 @@ class Atlassian(Client):
 
 
 class OAuthApp:
-    """One Atlassian OAuth app that serves many tenants over a single connection pool."""
-
     def __init__(
         self,
         *,
@@ -82,13 +74,8 @@ class OAuthApp:
         http_client: httpx2.AsyncClient | None = None,
         retry: RetryPolicy = RetryPolicy(),
     ) -> None:
-        if transport is not None and http_client is not None:
-            raise ValueError("Pass either transport or http_client")
-        self._owned: HttpxTransport | None = None
-        if transport is None:
-            self._owned = HttpxTransport(http_client)
-            transport = self._owned
-        self._transport: Transport = transport
+        self._connection = connect(transport, http_client)
+        self._transport = self._connection.transport
         self._client_id = client_id
         self._client_secret = client_secret
         self._store = token_store
@@ -107,16 +94,16 @@ class OAuthApp:
         await self.aclose()
 
     async def aclose(self) -> None:
-        if self._owned is not None:
-            await self._owned.aclose()
+        await self._connection.aclose()
 
     def authorization_url(self, redirect_uri: str, scopes: Iterable[str], state: str) -> str:
-        return oauth.authorization_url(self._client_id, redirect_uri, scopes, state)
+        return oauth.authorization_url(
+            self._client_id, redirect_uri=redirect_uri, scopes=scopes, state=state
+        )
 
     async def connect(
         self, tenant_id: str, code: str, *, redirect_uri: str
     ) -> list[oauth.AccessibleResource]:
-        """Exchange the callback code, store the grant and list the sites it covers."""
         tokens = await oauth.exchange_code(
             code,
             client_id=self._client_id,
@@ -133,10 +120,6 @@ class OAuthApp:
         )
 
     def site(self, tenant_id: str, cloud_id: str, *, url: str | None = None) -> Atlassian:
-        """Return the cached client for a tenant's site.
-
-        Pass the site URL from ``connect`` to get browser links for issues and pages.
-        """
         key = f"{tenant_id}\0{cloud_id}"
         client = self._sites.get(key)
         if client is None:
@@ -156,7 +139,6 @@ class OAuthApp:
         return client
 
     def forget(self, tenant_id: str) -> None:
-        """Drop a tenant's cached clients, e.g. after a reconnect or a disconnect."""
         for key in [key for key in self._sites if key.startswith(f"{tenant_id}\0")]:
             del self._sites[key]
 
@@ -172,6 +154,7 @@ __all__ = [
     "HttpxTransport",
     "InMemoryTokenStore",
     "InsufficientScope",
+    "InvalidArgument",
     "JiraClient",
     "NetworkError",
     "NotFound",

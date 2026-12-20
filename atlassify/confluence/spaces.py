@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 
-from ..core import API, CursorPaginator, NotFound, Page
+from atlassify.core import API, CursorPaginator, NotFound, Page
+
 from .models import Space
 
 _SPACES = "/wiki/api/v2/spaces"
@@ -11,8 +12,6 @@ class SpacesResource:
         self._api = api
 
     def all(self, *, limit: int = 50) -> AsyncIterator[Space]:
-        """Iterate over the spaces the current user can see."""
-
         async def fetch(query: str | None) -> Page:
             return await self._api.page(
                 _SPACES, params={"limit": limit} if query is None else query
@@ -22,7 +21,7 @@ class SpacesResource:
 
     async def get_by_key(self, key: str) -> Space:
         page = await self._api.page(_SPACES, params={"keys": key})
-        for item in page["results"]:
+        for item in page.raw["results"]:
             if item["key"].casefold() == key.casefold():
                 return Space.model_validate(item)
         raise NotFound(
@@ -30,5 +29,5 @@ class SpacesResource:
             status=404,
             method="GET",
             url=self._api.base_url + _SPACES,
-            body=page,
+            body=page.raw,
         )

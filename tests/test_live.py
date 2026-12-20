@@ -1,5 +1,3 @@
-"""Run explicitly against a disposable Atlassian Cloud project and space."""
-
 import os
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -18,9 +16,7 @@ from atlassify.jira import IssueCreate, IssueUpdate
 pytestmark = [pytest.mark.anyio, pytest.mark.live]
 
 
-class LiveStore(InMemoryTokenStore):
-    """Keep the live fixture's rotating pair across nightly runs."""
-
+class NightlyTokenStore(InMemoryTokenStore):
     def __init__(self) -> None:
         super().__init__()
         self.in_ci = os.getenv("GITHUB_ACTIONS") == "true"
@@ -61,7 +57,7 @@ async def test_live_round_trip(mode: str, schema: Validator, attachment: Path) -
     if mode == "basic":
         auth = BasicTokenAuth(env["ATLASSIFY_EMAIL"], env["ATLASSIFY_API_TOKEN"])
     else:
-        store = LiveStore()
+        store = NightlyTokenStore()
         await store.seed()
         auth = OAuth3LO(
             client_id=env["ATLASSIFY_CLIENT_ID"],

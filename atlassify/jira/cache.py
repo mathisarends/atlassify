@@ -6,8 +6,6 @@ import anyio
 
 
 class Cache[K, V]:
-    """Bound the working set and serialize only misses for the same key."""
-
     def __init__(self, ttl: float, limit: int = 1024) -> None:
         self._ttl = ttl
         self._limit = limit

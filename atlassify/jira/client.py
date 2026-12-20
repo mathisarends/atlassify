@@ -1,6 +1,7 @@
 import httpx2
 
-from ..core import API, AuthStrategy, Client, RetryPolicy, Transport
+from atlassify.core import API, AuthStrategy, Client, RetryPolicy, Transport
+
 from .attachments import AttachmentsResource
 from .issues import IssuesResource
 from .meta import CreateMetaResource, FieldResolver

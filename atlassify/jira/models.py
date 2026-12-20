@@ -1,10 +1,10 @@
 from datetime import date
 from typing import Annotated
 
-from pydantic import AliasChoices, Field, JsonValue
+from pydantic import AliasChoices, ConfigDict, Field, JsonValue
 
-from ..adf import Doc, IncomingDoc
-from ..core import RequestModel, ResponseModel, is_json_object
+from atlassify.adf import Doc, IncomingDoc
+from atlassify.core import RequestModel, ResponseModel, is_json_object
 
 type NonEmpty = Annotated[str, Field(min_length=1)]
 
@@ -28,7 +28,11 @@ class IssueCreate(RequestModel):
 
 
 class IssueUpdate(RequestModel):
-    """Omit unchanged fields. Explicit null clears a nullable Jira field."""
+    model_config = ConfigDict(
+        json_schema_extra={
+            "description": "Omit unchanged fields. Explicit null clears a nullable Jira field."
+        }
+    )
 
     summary: NonEmpty | None = None
     description: Doc | None = None
@@ -64,7 +68,6 @@ class FieldMeta(ResponseModel):
 
     @property
     def options(self) -> list[str]:
-        """Display names of the allowed values, for error messages and tool schemas."""
         return [_label(entry) for entry in self.allowed_values or []]
 
 
@@ -146,11 +149,9 @@ class Transition(ResponseModel):
 
     @property
     def status(self) -> str:
-        """The status an issue has after this transition."""
         return self.to.name if self.to is not None else self.name
 
     def answers(self, wanted: str) -> bool:
-        """Whether a transition ID, transition name or target status refers to this one."""
         return wanted == self.id or wanted.casefold() in (
             self.name.casefold(),
             self.status.casefold(),

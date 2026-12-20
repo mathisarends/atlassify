@@ -3,8 +3,8 @@ from typing import Literal
 
 from pydantic import Field, field_validator
 
-from ..adf import Doc, IncomingDoc
-from ..core import RequestModel, ResponseModel, is_json_object
+from atlassify.adf import Doc, IncomingDoc
+from atlassify.core import RequestModel, ResponseModel, is_json_object
 
 type _PageStatus = Literal["current", "draft"]
 
@@ -59,14 +59,12 @@ class Page(ResponseModel):
 
     @property
     def web_path(self) -> str | None:
-        """The page's path below the site's ``/wiki`` prefix."""
         links = self.raw.get("_links")
         path = links.get("webui") if is_json_object(links) else None
         return path if isinstance(path, str) and path else None
 
     @property
     def web_url(self) -> str | None:
-        """The page's browser link when Confluence returned its base URL."""
         links = self.raw.get("_links")
         base = links.get("base") if is_json_object(links) else None
         if not isinstance(base, str) or self.web_path is None:
@@ -93,7 +91,6 @@ class Attachment(ResponseModel):
 
     @property
     def file_id(self) -> str | None:
-        """The media file behind the attachment, needed to show it inside a page."""
         extensions = self.raw.get("extensions")
         nested = extensions.get("fileId") if is_json_object(extensions) else None
         value = self.raw.get("fileId") or nested

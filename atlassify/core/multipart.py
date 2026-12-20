@@ -9,14 +9,14 @@ from uuid import uuid4
 import anyio
 import httpx2
 
+from .errors import InvalidArgument
+
 _CHUNK = 1 << 20
 _UNSAFE = re.compile(r'["\\\x00-\x1f]')
 
 
 @dataclass(frozen=True, slots=True)
 class Upload:
-    """A named attachment. A path streams from disk on every attempt, bytes stay in memory."""
-
     filename: str
     content: bytes | Path
     media_type: str | None = None
@@ -35,8 +35,6 @@ class _Part:
 
 
 class MultipartStream(httpx2.AsyncByteStream):
-    """A form body that can be sent again without buffering files in memory."""
-
     def __init__(self, parts: Sequence[_Part], boundary: str) -> None:
         self._parts = parts
         self._tail = f"--{boundary}--\r\n".encode()
@@ -73,11 +71,10 @@ def _quote(value: str) -> str:
 async def multipart(
     uploads: Sequence[str | Path | Upload], fields: Mapping[str, str] | None = None
 ) -> MultipartStream:
-    """Encode text fields followed by one ``file`` part per upload."""
     if isinstance(uploads, str):
         uploads = [uploads]
     if not uploads:
-        raise ValueError("Provide at least one attachment")
+        raise InvalidArgument("Provide at least one attachment")
     boundary = uuid4().hex
     parts: list[_Part] = []
     texts = fields if fields is not None else dict[str, str]()

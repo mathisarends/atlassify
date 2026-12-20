@@ -6,12 +6,10 @@ from pydantic.alias_generators import to_camel
 
 
 def is_json_object(value: object) -> TypeGuard[Mapping[object, object]]:
-    """Narrow a decoded object without assuming a schema for its keys or values."""
     return isinstance(value, dict)
 
 
 def is_json_array(value: object) -> TypeGuard[Sequence[object]]:
-    """Narrow a decoded array while keeping its items untrusted."""
     return isinstance(value, list)
 
 
@@ -34,6 +32,6 @@ class ResponseModel(BaseModel):
         return model
 
     @property
+    # smelt: ignore-next[typing/untyped-dict-return] -- The response as Atlassian sent it.
     def raw(self) -> dict[str, Any]:
-        """Original response fields, including ones not modeled by the client."""
         return self._raw
