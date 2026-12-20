@@ -45,6 +45,10 @@ uv run ty check --error-on-warning
 uv run pyright --warnings
 ```
 
+Coding agents read the [Smelt skill](.agents/skills/smelt/SKILL.md). Refresh it
+with `uv run smelt skill install --force` whenever the pinned Smelt version
+changes.
+
 ## Atlassian and ADF quirks
 
 - The API gateway answers a missing scope with 401 instead of 403. Refreshing
