@@ -164,8 +164,8 @@ is also a `ValueError`.
 Rate limits honor `Retry-After` on every method. GET, PUT and DELETE also
 retry server and network errors with exponential backoff; POST does so only
 with `idempotent=True`, which can create duplicates. Tune it with
-`RetryPolicy(max_attempts=4, base_delay_seconds=0.5, max_delay_seconds=30, max_retry_after=60)`.
-A `Retry-After` above `max_retry_after` seconds raises `RateLimited` at once.
+`RetryPolicy(max_attempts=4, base_delay_seconds=0.5, max_delay_seconds=30, max_retry_after_seconds=60)`.
+A `Retry-After` above `max_retry_after_seconds` raises `RateLimited` at once.
 
 To bring your own HTTP stack, pass `http_client=` (an `httpx2.AsyncClient`) or
 `transport=` to any client. The caller owns injected objects.

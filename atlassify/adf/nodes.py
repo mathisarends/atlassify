@@ -221,6 +221,10 @@ class MediaSingleAttrs(Node):
 
 
 class MediaSingle(Node):
+    model_config = ConfigDict(
+        json_schema_extra={"description": "One image, video or other file shown inline."}
+    )
+
     type: Literal[NodeType.MEDIA_SINGLE] = NodeType.MEDIA_SINGLE
     attrs: MediaSingleAttrs = Field(default_factory=MediaSingleAttrs)
     content: list[Media] = Field(min_length=1, max_length=1)

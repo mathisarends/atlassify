@@ -88,7 +88,7 @@ async def test_retry_after_is_honored_up_to_the_limit(
         calls.append(request)
         return http.Response(429 if len(calls) == 1 else 200, headers={"Retry-After": header})
 
-    policy = RetryPolicy(max_retry_after=60, sleep=sleep)
+    policy = RetryPolicy(max_retry_after_seconds=60, sleep=sleep)
     async with http.AsyncClient(transport=http.MockTransport(handler)) as client:
         response = await policy.send(HttpxTransport(client), http.Request("POST", URL))
     assert response.status_code == status

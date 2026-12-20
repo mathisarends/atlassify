@@ -13,7 +13,7 @@
 - `ReauthorizationRequired` and `InsufficientScope` errors. A missing scope no
   longer triggers a token refresh.
 - API tokens with scopes through `BasicTokenAuth(..., cloud_id=...)`.
-- `Retry-After` is honored up to `RetryPolicy.max_retry_after`.
+- `Retry-After` is honored up to `RetryPolicy.max_retry_after_seconds`.
 - Uploads from bytes or paths that stream from disk, with a longer timeout.
   Confluence uploads replace files of the same name.
 - Media nodes, `adf.from_markdown` and `adf.to_markdown`.
@@ -27,11 +27,13 @@
 
 These changes affect installations from GitHub before this version.
 
-- `RetryPolicy` names the unit of both delays.
+- `RetryPolicy` names the unit of its delays.
 
   ```python
-  RetryPolicy(base_delay=0.5, max_delay=30)  # before
-  RetryPolicy(base_delay_seconds=0.5, max_delay_seconds=30)  # after
+  # before
+  RetryPolicy(base_delay=0.5, max_delay=30, max_retry_after=60)
+  # after
+  RetryPolicy(base_delay_seconds=0.5, max_delay_seconds=30, max_retry_after_seconds=60)
   ```
 
 - `oauth.authorization_url` takes everything after the client ID by keyword.

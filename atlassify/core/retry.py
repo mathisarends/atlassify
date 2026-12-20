@@ -15,7 +15,7 @@ class RetryPolicy:
     max_attempts: int = 4
     base_delay_seconds: float = 0.5
     max_delay_seconds: float = 30
-    max_retry_after: float = 60
+    max_retry_after_seconds: float = 60
     sleep: Callable[[float], Awaitable[None]] = anyio.sleep
 
     def __post_init__(self) -> None:
@@ -48,7 +48,7 @@ class RetryPolicy:
                 status = response.status_code
                 retryable = status == 429 or (idempotent and 500 <= status < 600)
                 header = response.headers.get("Retry-After")
-                worth_waiting = (retry_after(header) or 0) <= self.max_retry_after
+                worth_waiting = (retry_after(header) or 0) <= self.max_retry_after_seconds
                 if not retryable or not worth_waiting or attempt >= self.max_attempts:
                     return response
             await self.sleep(self.delay(attempt, header))
