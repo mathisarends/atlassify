@@ -18,18 +18,22 @@ Repository = "https://github.com/mathisarends/atlassify"
 requires = ["uv_build>=0.9.2,<0.12"]
 build-backend = "uv_build"
 
+[tool.uv.sources]
+house-policy = { git = "https://github.com/mathisarends/smelt", tag = "v0.30.0", subdirectory = "policies" }
+
 [tool.uv.build-backend]
 module-root = ""
 
 [dependency-groups]
 dev = [
+    "house-policy",
     "jsonschema>=4.23",
     "prek>=0.6.1,<1",
     "pyright>=1.1.414",
     "pytest>=8.4",
     "pytest-cov>=7",
     "ruff>=0.14",
-    "smelt-cli==0.27.0",
+    "smelt-cli==0.30.0",
     "ty>=1.4,<2",
     "types-jsonschema>=4.26.0.20261006",
 ]
@@ -40,7 +44,7 @@ line-length = 100
 
 [tool.ruff.lint]
 select = [
-    "E", "F", "I", "UP", "B", "ASYNC", "RUF", "ANN", "C4", "SIM", "PT",
+    "E", "F", "I", "UP", "B", "BLE", "ASYNC", "RUF", "ANN", "C4", "SIM", "PT",
     "C90", "PLR0911", "PLR0912", "PLR0915", "PERF", "PIE", "RET",
     "PLC0415", "PTH", "DTZ", "G", "LOG", "T20",
 ]
