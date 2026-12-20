@@ -39,7 +39,8 @@ The builder in `atlassify.adf` includes `doc`, `p`, `h`, `ul`, `ol`, `li`,
 `table(tr(th("Name")), tr(td("Value")))`. Inline nodes include `text`,
 `hard_break`, `mention`, `status` and `inline_card`. Use `b`, `em`, `code`,
 `strike`, `underline` and `link` for marks. See `atlassify.adf.nodes` for
-their typed models.
+their typed models. Each `type` is a `StrEnum` member such as
+`NodeType.PARAGRAPH` that compares equal to its wire string.
 
 Pass the same `Doc` to both clients. Incoming documents with unsupported nodes
 remain available as dictionaries. Request models reject extra fields. Every

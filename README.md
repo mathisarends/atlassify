@@ -157,12 +157,15 @@ covers token stores, several workers, API tokens and the scopes per operation.
 Every HTTP failure derives from `AtlassianError` and carries `status`,
 `method`, `url` and `body`. The subclasses are `ValidationFailed` (with
 `field_errors`), `AuthenticationFailed`, `PermissionDenied`, `NotFound`,
-`Conflict`, `RateLimited`, `ServerError` and `NetworkError`.
+`Conflict`, `RateLimited`, `ServerError` and `NetworkError`. A call that is wrong
+before any request, such as an empty issue key, raises `InvalidArgument`, which
+is also a `ValueError`.
 
 Rate limits honor `Retry-After` on every method. GET, PUT and DELETE also
 retry server and network errors with exponential backoff; POST does so only
 with `idempotent=True`, which can create duplicates. Tune it with
-`RetryPolicy(max_attempts=4, base_delay=0.5, max_delay=30, max_retry_after=60)`.
+`RetryPolicy(max_attempts=4, base_delay_seconds=0.5, max_delay_seconds=30, max_retry_after=60)`.
+A `Retry-After` above `max_retry_after` seconds raises `RateLimited` at once.
 
 To bring your own HTTP stack, pass `http_client=` (an `httpx2.AsyncClient`) or
 `transport=` to any client. The caller owns injected objects.
