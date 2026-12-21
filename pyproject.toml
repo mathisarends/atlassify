@@ -19,7 +19,7 @@ requires = ["uv_build>=0.9.2,<0.12"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
-house-policy = { git = "https://github.com/mathisarends/smelt", tag = "v0.30.0", subdirectory = "policies" }
+house-policy = { git = "https://github.com/mathisarends/smelt", tag = "v0.31.0", subdirectory = "policies" }
 
 [tool.uv.build-backend]
 module-root = ""
@@ -33,7 +33,7 @@ dev = [
     "pytest>=8.4",
     "pytest-cov>=7",
     "ruff>=0.14",
-    "smelt-cli==0.30.0",
+    "smelt-cli==0.31.0",
     "ty>=1.4,<2",
     "types-jsonschema>=4.26.0.20261006",
 ]

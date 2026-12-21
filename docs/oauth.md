@@ -23,6 +23,7 @@ a dedicated account per customer.
 
 The strategy keeps a valid pair in memory and reads the store only when the
 access token is within 60 seconds of expiry or was rejected with a 401.
+
 `ReauthorizationRequired` means the grant is missing, expired after 90 days
 without use, or revoked; call `app.forget(tenant)` and ask the user to connect
 again. `InsufficientScope` means the grant lacks a scope for the operation.

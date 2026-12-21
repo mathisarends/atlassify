@@ -22,6 +22,10 @@
 - Jira system fields on create, projects, users, transitions, issue links,
   comment reads and browser links. Confluence space list, CQL search and
   browser links.
+- Development checks use Smelt 0.31.0. Module names keep at most two
+  underscore-separated parts and no shared prefix among imported siblings.
+  README, CONTRIBUTING and the guides in `docs/` have word budgets and keep
+  paragraphs within 60 words.
 
 ### Breaking
 

@@ -21,7 +21,7 @@ from .models import FieldMeta, IssueCreate, IssueType, IssueUpdate
 _ISSUE = "/rest/api/3/issue"
 _OPTION_KEYS = ("id", "value", "name", "key")
 _LISTED = 25
-_JSON = TypeAdapter[JsonValue](JsonValue)
+_JSON_ADAPTER = TypeAdapter[JsonValue](JsonValue)
 
 
 class CreateMetaResource:
@@ -54,7 +54,7 @@ def _same(value: JsonValue) -> JsonValue:
 
 
 def _document(value: Doc) -> JsonValue:
-    return _JSON.validate_python(value.model_dump(mode="json"))
+    return _JSON_ADAPTER.validate_python(value.model_dump(mode="json"))
 
 
 def _named(value: str) -> JsonValue:
