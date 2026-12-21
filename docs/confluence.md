@@ -38,8 +38,9 @@ The builder in `atlassify.adf` includes `doc`, `p`, `h`, `ul`, `ol`, `li`,
 `blockquote`, `panel`, `rule`, `code_block`, `expand` and tables built with
 `table(tr(th("Name")), tr(td("Value")))`. Inline nodes include `text`,
 `hard_break`, `mention`, `status` and `inline_card`. Use `b`, `em`, `code`,
-`strike`, `underline` and `link` for marks. See `atlassify.adf.nodes` for
-their typed models. Each `type` is a `StrEnum` member such as
+`strike`, `underline` and `link` for marks.
+
+See `atlassify.adf.nodes` for the typed models. Each `type` is a `StrEnum` member such as
 `NodeType.PARAGRAPH` that compares equal to its wire string.
 
 Pass the same `Doc` to both clients. Incoming documents with unsupported nodes
@@ -48,9 +49,12 @@ response exposes its original `raw` mapping.
 
 `adf.from_markdown(text)` converts CommonMark with tables and strikethrough.
 Constructs a container cannot hold in ADF, such as a heading inside a list
-item, become plain paragraphs. An image turns into its own block: pass
+item, become plain paragraphs.
+
+An image turns into its own block: pass
 `media={"cart.png": figure}` to place uploaded files by their Markdown target,
 while http(s) targets become external images. `adf.image_sources(text)` lists
-the targets, so you know which files to upload first. `adf.to_markdown(doc)`
-renders any ADF document, including nodes without a model here such as task
+the targets, so you know which files to upload first.
+
+`adf.to_markdown(doc)` renders any ADF document, including nodes without a model here such as task
 lists, dates and emoji.

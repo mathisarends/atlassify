@@ -11,9 +11,10 @@ the `Atlassian` facade.
   display names. Numeric type IDs and `customfield_10042` also work. The
   resolver checks required fields, defaults and allowed values before the
   POST. Unambiguous select options are sent by ID, matched without regard to
-  case. Use a field ID when names collide. Set `metadata_ttl` in seconds
-  (default 300), or call `jira.issues.resolver.clear()` after an administrator
-  changes a screen.
+  case. Use a field ID when names collide.
+- The resolver caches create metadata for `metadata_ttl` seconds (default
+  300). Call `jira.issues.resolver.clear()` after an administrator changes a
+  screen.
 - `IssueCreate` has `components`, `fix_versions` and `due_date` next to
   `labels`, `priority`, `assignee_account_id` and `parent`. `custom_fields`
   takes any other field on the screen by display name or ID, system fields
