@@ -48,7 +48,11 @@ class Atlassian(Client):
         dedupe_ttl: float = 30,
     ) -> None:
         super().__init__(
-            auth=auth, site=site, transport=transport, http_client=http_client, retry=retry
+            auth=auth,
+            site=site,
+            transport=transport,
+            http_client=http_client,
+            retry=retry,
         )
         self.jira = JiraClient(
             auth=auth,
@@ -96,7 +100,9 @@ class OAuthApp:
     async def aclose(self) -> None:
         await self._connection.aclose()
 
-    def authorization_url(self, redirect_uri: str, scopes: Iterable[str], state: str) -> str:
+    def authorization_url(
+        self, redirect_uri: str, scopes: Iterable[str], state: str
+    ) -> str:
         return oauth.authorization_url(
             self._client_id, redirect_uri=redirect_uri, scopes=scopes, state=state
         )
@@ -119,7 +125,9 @@ class OAuthApp:
             tokens.access_token, transport=self._transport, retry=self._retry
         )
 
-    def site(self, tenant_id: str, cloud_id: str, *, url: str | None = None) -> Atlassian:
+    def site(
+        self, tenant_id: str, cloud_id: str, *, url: str | None = None
+    ) -> Atlassian:
         key = f"{tenant_id}\0{cloud_id}"
         client = self._sites.get(key)
         if client is None:
@@ -131,7 +139,9 @@ class OAuthApp:
                 token_store=self._store,
                 retry=self._retry,
             )
-            client = Atlassian(auth=auth, site=url, transport=self._transport, retry=self._retry)
+            client = Atlassian(
+                auth=auth, site=url, transport=self._transport, retry=self._retry
+            )
             self._sites[key] = client
             if len(self._sites) > _MAX_SITES:
                 self._sites.popitem(last=False)

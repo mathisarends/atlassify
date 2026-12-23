@@ -7,7 +7,9 @@ pytestmark = pytest.mark.anyio
 
 
 async def test_myself(atl: Atlassian, server: Server) -> None:
-    server.queue({"accountId": "abc", "displayName": "Dev", "emailAddress": "dev@example.test"})
+    server.queue(
+        {"accountId": "abc", "displayName": "Dev", "emailAddress": "dev@example.test"}
+    )
     user = await atl.jira.users.myself()
     assert (user.account_id, user.display_name, user.email_address) == (
         "abc",
@@ -18,7 +20,12 @@ async def test_myself(atl: Atlassian, server: Server) -> None:
 
 
 async def test_assignable_users(atl: Atlassian, server: Server) -> None:
-    server.queue([{"accountId": "abc", "displayName": "Dev"}, {"accountId": "x", "active": False}])
+    server.queue(
+        [
+            {"accountId": "abc", "displayName": "Dev"},
+            {"accountId": "x", "active": False},
+        ]
+    )
     users = await atl.jira.users.assignable("SHOP", "de", limit=5)
     assert [(u.account_id, u.active) for u in users] == [("abc", True), ("x", False)]
     assert server.routes == [("GET", "/rest/api/3/user/assignable/search")]

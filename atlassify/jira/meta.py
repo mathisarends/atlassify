@@ -38,7 +38,9 @@ class CreateMetaResource:
         path = f"{_ISSUE}/createmeta/{segment(project)}/issuetypes{suffix}"
 
         async def fetch(start: int) -> Page:
-            return await self._api.page(path, params={"startAt": start, "maxResults": 50})
+            return await self._api.page(
+                path, params={"startAt": start, "maxResults": 50}
+            )
 
         return aiter(OffsetPaginator(fetch, model.model_validate, key))
 
@@ -46,7 +48,9 @@ class CreateMetaResource:
         return self._pages(project, IssueType, suffix="", key="issueTypes")
 
     def fields(self, project: str, issue_type_id: str) -> AsyncIterator[FieldMeta]:
-        return self._pages(project, FieldMeta, suffix=f"/{segment(issue_type_id)}", key="fields")
+        return self._pages(
+            project, FieldMeta, suffix=f"/{segment(issue_type_id)}", key="fields"
+        )
 
 
 def _same(value: JsonValue) -> JsonValue:
@@ -96,7 +100,11 @@ def _system_fields(issue: IssueCreate | IssueUpdate) -> dict[str, JsonValue]:
     for key, (target, wire) in _WIRE.items():
         value = getattr(issue, key)
         maybe_missing_on_create_screen = value in (None, [])
-        omitted = key not in issue.model_fields_set if updating else maybe_missing_on_create_screen
+        omitted = (
+            key not in issue.model_fields_set
+            if updating
+            else maybe_missing_on_create_screen
+        )
         if omitted:
             continue
         fields[target] = wire(value) if value is not None else None
@@ -132,16 +140,22 @@ def _option(meta: FieldMeta, value: JsonValue) -> JsonValue:
             key = next(k for k in _OPTION_KEYS if k in entry)
             return {key: entry[key]}
     listed = ", ".join(meta.options[:_LISTED])
-    raise InvalidArgument(f"{value!r} is not allowed for {meta.name}. Allowed: {listed}")
+    raise InvalidArgument(
+        f"{value!r} is not allowed for {meta.name}. Allowed: {listed}"
+    )
 
 
 def _same_text(left: object, right: object) -> bool:
     return str(left).casefold() == str(right).casefold()
 
 
-def _matches_option(entry: Mapping[str, JsonValue], value: Mapping[str, JsonValue]) -> bool:
+def _matches_option(
+    entry: Mapping[str, JsonValue], value: Mapping[str, JsonValue]
+) -> bool:
     keys = value.keys() & {*_OPTION_KEYS, "accountId"}
-    return bool(keys) and all(k in entry and str(entry[k]) == str(value[k]) for k in keys)
+    return bool(keys) and all(
+        k in entry and str(entry[k]) == str(value[k]) for k in keys
+    )
 
 
 class FieldResolver:
@@ -189,19 +203,23 @@ class FieldResolver:
             )
         return matches[0]
 
-    def field_id(self, fields: list[FieldMeta], name: str, *, issue_key: str | None = None) -> str:
+    def field_id(
+        self, fields: list[FieldMeta], name: str, *, issue_key: str | None = None
+    ) -> str:
         matches = [
-            f.field_id for f in fields if name in (f.field_id, f.name) or _same_text(f.name, name)
+            f.field_id
+            for f in fields
+            if name in (f.field_id, f.name) or _same_text(f.name, name)
         ]
         if len(matches) != 1:
             known = ", ".join(sorted(f.name for f in fields)[:_LISTED])
-            raise self.invalid(
-                {name: f"Unknown or ambiguous field for this issue type. Fields: {known}"},
-                issue_key=issue_key,
-            )
+            message = f"Unknown or ambiguous field for this issue type. Fields: {known}"
+            raise self.invalid({name: message}, issue_key=issue_key)
         return matches[0]
 
-    def invalid(self, errors: dict[str, str], *, issue_key: str | None = None) -> ValidationFailed:
+    def invalid(
+        self, errors: dict[str, str], *, issue_key: str | None = None
+    ) -> ValidationFailed:
         message = ", ".join(f"{key}: {value}" for key, value in errors.items())
         return ValidationFailed(
             message,
@@ -221,14 +239,20 @@ class FieldResolver:
         for name, value in issue.custom_fields.items():
             key = self.field_id(metadata, name, issue_key=issue_key)
             if key in fields:
-                raise self.invalid({name: f"Duplicate field {key}"}, issue_key=issue_key)
+                raise self.invalid(
+                    {name: f"Duplicate field {key}"}, issue_key=issue_key
+                )
             fields[key] = _document(value) if isinstance(value, Doc) else value
         errors: dict[str, str] = {}
         for meta in metadata:
             key = meta.field_id
             value = fields.get(key)
             if value in (None, "", []):
-                if isinstance(issue, IssueCreate) and meta.required and not meta.has_default_value:
+                if (
+                    isinstance(issue, IssueCreate)
+                    and meta.required
+                    and not meta.has_default_value
+                ):
                     errors[key] = f"{meta.name} is required"
             elif is_custom_id(key) or meta.allowed_values is not None:
                 try:

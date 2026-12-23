@@ -32,7 +32,9 @@ type Fetch[K] = Callable[[K], Awaitable[Page]]
 
 
 class OffsetPaginator[T]:
-    def __init__(self, fetch: Fetch[int], parse: Callable[[object], T], key: str) -> None:
+    def __init__(
+        self, fetch: Fetch[int], parse: Callable[[object], T], key: str
+    ) -> None:
         self._fetch = fetch
         self._parse = parse
         self._key = key
@@ -57,7 +59,10 @@ class OffsetPaginator[T]:
 
 class TokenPaginator[T]:
     def __init__(
-        self, fetch: Fetch[str | None], parse: Callable[[object], T], key: str = "issues"
+        self,
+        fetch: Fetch[str | None],
+        parse: Callable[[object], T],
+        key: str = "issues",
     ) -> None:
         self._fetch = fetch
         self._parse = parse
@@ -83,7 +88,10 @@ class TokenPaginator[T]:
 
 class CursorPaginator[T](TokenPaginator[T]):
     def __init__(
-        self, fetch: Fetch[str | None], parse: Callable[[object], T], key: str = "results"
+        self,
+        fetch: Fetch[str | None],
+        parse: Callable[[object], T],
+        key: str = "results",
     ) -> None:
         super().__init__(fetch, parse, key)
 

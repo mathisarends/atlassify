@@ -5,7 +5,7 @@ from atlassify.core import API, OffsetPaginator, Page
 from .models import Project
 
 
-# smelt: ignore-next[idioms/prefer-callable-instance] -- Callers use jira.projects.search.
+# smelt: ignore-next[idioms/prefer-callable-instance] -- Callers use projects.search.
 class ProjectsResource:
     def __init__(self, api: API) -> None:
         self._api = api

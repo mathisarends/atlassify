@@ -13,7 +13,9 @@ PAGES = "/wiki/api/v2/pages"
 PAGE = PAGES + "/12"
 
 
-async def test_space_page_read_and_write(atl: Atlassian, server: Server, body: adf.Doc) -> None:
+async def test_space_page_read_and_write(
+    atl: Atlassian, server: Server, body: adf.Doc
+) -> None:
     server.queue("confluence/spaces", "confluence/page", "confluence/page")
     confluence = atl.confluence
     space = await confluence.spaces.get_by_key("DOCS")
@@ -41,19 +43,27 @@ async def test_version_increment_and_conflict(
     atl: Atlassian, server: Server, body: adf.Doc
 ) -> None:
     server.queue(
-        "confluence/page", "confluence/page", http.Response(409, json={"message": "stale"})
+        "confluence/page",
+        "confluence/page",
+        http.Response(409, json={"message": "stale"}),
     )
-    await atl.confluence.pages.update("12", PageUpdate(title="Revised", body=body, message="Daily"))
+    await atl.confluence.pages.update(
+        "12", PageUpdate(title="Revised", body=body, message="Daily")
+    )
     assert server.payload()["version"] == {"number": 5, "message": "Daily"}
     assert server.payload()["id"] == "12"
     assert json.loads(server.payload()["body"]["value"]) == body.model_dump()
     with pytest.raises(Conflict, match="stale"):
-        await atl.confluence.pages.update("12", PageUpdate(title="Revised", body=body, version=8))
+        await atl.confluence.pages.update(
+            "12", PageUpdate(title="Revised", body=body, version=8)
+        )
     assert server.payload()["version"] == {"number": 8}
     assert server.routes == [("GET", PAGE), ("PUT", PAGE), ("PUT", PAGE)]
 
 
-async def test_upsert_match_and_miss(atl: Atlassian, server: Server, body: adf.Doc) -> None:
+async def test_upsert_match_and_miss(
+    atl: Atlassian, server: Server, body: adf.Doc
+) -> None:
     server.queue(
         "confluence/spaces",
         {"results": []},
@@ -90,7 +100,10 @@ async def test_children_and_link_header(atl: Atlassian, server: Server) -> None:
         ),
         {"results": [{"id": "14", "title": "More"}]},
     )
-    assert [page.id async for page in atl.confluence.pages.children("12", limit=1)] == ["13", "14"]
+    assert [page.id async for page in atl.confluence.pages.children("12", limit=1)] == [
+        "13",
+        "14",
+    ]
     assert server.routes == [("GET", PAGE + "/children")] * 3
     assert server.requests[0].url.params["limit"] == "1"
     assert server.requests[1].url.params["cursor"] == "x+y"
@@ -107,11 +120,19 @@ async def test_search_and_web_links(atl: Atlassian, server: Server) -> None:
     server.queue(
         {"results": [hit], "_links": {"next": "/rest/api/search?cql=x&cursor=abc"}},
         {"results": []},
-        {**fixture("confluence/page"), "_links": {"webui": "/spaces/DOCS/pages/12/Report"}},
+        {
+            **fixture("confluence/page"),
+            "_links": {"webui": "/spaces/DOCS/pages/12/Report"},
+        },
     )
     pages = atl.confluence.pages
-    hits = [found async for found in pages.search('type = page AND text ~ "checkout"', limit=1)]
-    assert [(h.title, h.content.id if h.content else None) for h in hits] == [("Report", "12")]
+    hits = [
+        found
+        async for found in pages.search('type = page AND text ~ "checkout"', limit=1)
+    ]
+    assert [(h.title, h.content.id if h.content else None) for h in hits] == [
+        ("Report", "12")
+    ]
     assert dict(server.requests[0].url.params) == {
         "cql": 'type = page AND text ~ "checkout"',
         "limit": "1",

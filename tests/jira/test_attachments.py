@@ -11,7 +11,9 @@ CONTENT = "/rest/api/3/attachment/content/91"
 MEDIA = "6e7c7f2c-dd7a-499c-bceb-6f32bfbf30b5"
 
 
-async def test_upload_and_retry(atl: Atlassian, server: Server, attachment: Path) -> None:
+async def test_upload_and_retry(
+    atl: Atlassian, server: Server, attachment: Path
+) -> None:
     server.queue(http.Response(429, headers={"Retry-After": "0"}), "jira/attachments")
     uploaded = await atl.jira.attachments.upload("SHOP-12", [attachment, attachment])
     assert uploaded[0].filename == "log.txt"
@@ -33,7 +35,9 @@ async def test_upload_from_memory(atl: Atlassian, server: Server) -> None:
     assert b'filename="shot.png"\r\nContent-Type: image/png\r\n\r\n\x89PNG' in content
 
 
-async def test_media_node_from_the_content_redirect(atl: Atlassian, server: Server) -> None:
+async def test_media_node_from_the_content_redirect(
+    atl: Atlassian, server: Server
+) -> None:
     target = f"https://api.media.atlassian.com/file/{MEDIA}/binary?token=secret"
     server.queue("jira/attachments", http.Response(303, headers={"Location": target}))
     attachments = atl.jira.attachments

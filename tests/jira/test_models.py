@@ -2,7 +2,14 @@ import pytest
 from pydantic import ValidationError
 
 from atlassify import adf
-from atlassify.jira import Comment, FieldMeta, IssueCreate, IssueFields, IssueUpdate, Transition
+from atlassify.jira import (
+    Comment,
+    FieldMeta,
+    IssueCreate,
+    IssueFields,
+    IssueUpdate,
+    Transition,
+)
 
 
 def test_custom_fields_keep_json_and_documents_distinct() -> None:
@@ -49,11 +56,18 @@ def test_option_labels() -> None:
         {
             "fieldId": "customfield_1",
             "name": "Severity",
-            "allowedValues": [{"id": "2", "value": "High"}, {"id": "3", "name": "Low"}, "Plain"],
+            "allowedValues": [
+                {"id": "2", "value": "High"},
+                {"id": "3", "name": "Low"},
+                "Plain",
+            ],
         }
     )
     assert meta.options == ["High", "Low", "Plain"]
-    assert FieldMeta.model_validate({"fieldId": "summary", "name": "Summary"}).options == []
+    assert (
+        FieldMeta.model_validate({"fieldId": "summary", "name": "Summary"}).options
+        == []
+    )
 
 
 @pytest.mark.parametrize(

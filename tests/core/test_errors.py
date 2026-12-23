@@ -46,16 +46,23 @@ def test_error_mapping(status: int, kind: type[AtlassianError]) -> None:
 
 def test_retry_after_and_non_json() -> None:
     assert (
-        retry_after("Wed, 21 Oct 2015 07:28:00 GMT", datetime(2015, 10, 21, 7, 27, tzinfo=UTC))
+        retry_after(
+            "Wed, 21 Oct 2015 07:28:00 GMT", datetime(2015, 10, 21, 7, 27, tzinfo=UTC)
+        )
         == 60
     )
     assert retry_after("NaN") is None
     assert retry_after("bad") is None
     assert retry_after("-4") == 0
-    assert response_error(http.Request("GET", URL), http.Response(502, text="oops")).body == "oops"
+    assert (
+        response_error(http.Request("GET", URL), http.Response(502, text="oops")).body
+        == "oops"
+    )
 
 
-@pytest.mark.parametrize("body", [None, "bad request", {"errorMessages": "bad", "errors": []}])
+@pytest.mark.parametrize(
+    "body", [None, "bad request", {"errorMessages": "bad", "errors": []}]
+)
 def test_unstructured_validation_error(body: object) -> None:
     error = ValidationFailed("invalid", body=body)
     assert error.error_messages == []
@@ -72,7 +79,10 @@ def test_missing_scope_is_a_permission_problem() -> None:
 
 
 def test_revoked_grant_asks_for_new_consent() -> None:
-    body = {"error": "invalid_grant", "error_description": "Unknown or invalid refresh token."}
+    body = {
+        "error": "invalid_grant",
+        "error_description": "Unknown or invalid refresh token.",
+    }
     request = http.Request("POST", "https://auth.atlassian.com/oauth/token")
     error = response_error(request, http.Response(403, json=body))
     assert type(error) is ReauthorizationRequired

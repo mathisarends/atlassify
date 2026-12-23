@@ -11,8 +11,14 @@ class UsersResource:
         response = await self._api.request("GET", "/rest/api/3/myself")
         return User.model_validate(response.json())
 
-    async def assignable(self, project: str, query: str = "", *, limit: int = 20) -> list[User]:
-        params: dict[str, str | int] = {"project": project, "query": query, "maxResults": limit}
+    async def assignable(
+        self, project: str, query: str = "", *, limit: int = 20
+    ) -> list[User]:
+        params: dict[str, str | int] = {
+            "project": project,
+            "query": query,
+            "maxResults": limit,
+        }
         response = await self._api.request(
             "GET", "/rest/api/3/user/assignable/search", params=params
         )

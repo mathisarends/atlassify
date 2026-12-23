@@ -18,7 +18,11 @@ class ConfluenceClient(Client):
         retry: RetryPolicy = RetryPolicy(),
     ) -> None:
         super().__init__(
-            site=site, auth=auth, transport=transport, http_client=http_client, retry=retry
+            site=site,
+            auth=auth,
+            transport=transport,
+            http_client=http_client,
+            retry=retry,
         )
         api = API(self, "confluence")
         self.spaces = SpacesResource(api)

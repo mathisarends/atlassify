@@ -21,7 +21,9 @@ def from_markdown(source: str, *, media: Mapping[str, n.MediaSingle] = {}) -> n.
 
 def image_sources(source: str) -> list[str]:
     tree = SyntaxTreeNode(_PARSER.parse(source))
-    return [str(node.attrs.get("src", "")) for node in tree.walk() if node.type == "image"]
+    return [
+        str(node.attrs.get("src", "")) for node in tree.walk() if node.type == "image"
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +81,9 @@ class _Converter:
                 yield n.BulletList(content=self._items(node))
             case "ordered_list":
                 start = max(0, int(node.attrs.get("start", 1)))
-                yield n.OrderedList(attrs=n.OrderAttrs(order=start), content=self._items(node))
+                yield n.OrderedList(
+                    attrs=n.OrderAttrs(order=start), content=self._items(node)
+                )
             case "fence" | "code_block":
                 language = node.info.split()[0] if node.info.strip() else None
                 yield builder.code_block(node.content.removesuffix("\n"), language)
@@ -156,7 +160,9 @@ def _leaf(node: SyntaxTreeNode, marks: tuple[n.Mark, ...]) -> n.Inline | None:
         case "code_inline":
             allowed_with_code = [mark for mark in marks if isinstance(mark, n.Link)]
             return (
-                builder.text(node.content, n.Code(), *allowed_with_code) if node.content else None
+                builder.text(node.content, n.Code(), *allowed_with_code)
+                if node.content
+                else None
             )
         case _:
             text = _plain(node)

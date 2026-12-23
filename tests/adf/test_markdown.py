@@ -108,7 +108,9 @@ def test_any_markdown_yields_a_valid_document(source: str, schema: Validator) ->
 def test_images_become_media_blocks(schema: Validator) -> None:
     source = "See ![the shot](shot.png) and ![chart](https://a.test/c.png) or ![lost](gone.png)."
     assert adf.image_sources(source) == ["shot.png", "https://a.test/c.png", "gone.png"]
-    data = adf.from_markdown(source, media={"shot.png": adf.media("file-1")}).model_dump()
+    data = adf.from_markdown(
+        source, media={"shot.png": adf.media("file-1")}
+    ).model_dump()
     schema.validate(data)
     text, shot, chart = data["content"]
     assert "".join(node["text"] for node in text["content"]) == "See  and  or lost."
@@ -132,8 +134,12 @@ def test_registered_image_keeps_its_layout_and_uses_alt_text_inside_a_heading() 
 
 def test_repeated_images_have_independent_layouts() -> None:
     figure = adf.media("file-1")
-    document = adf.from_markdown("![](chart.png) ![](chart.png)", media={"chart.png": figure})
-    first, second = [node for node in document.content if isinstance(node, adf.MediaSingle)]
+    document = adf.from_markdown(
+        "![](chart.png) ![](chart.png)", media={"chart.png": figure}
+    )
+    first, second = [
+        node for node in document.content if isinstance(node, adf.MediaSingle)
+    ]
     first.attrs.layout = "wide"
     assert second.attrs.layout == "center"
     assert figure.attrs.layout == "center"

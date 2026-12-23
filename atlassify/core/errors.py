@@ -110,7 +110,9 @@ def _kind(response: httpx2.Response, body: object) -> type[AtlassianError]:
     }.get(status, ServerError if 500 <= status < 600 else AtlassianError)
 
 
-def response_error(request: httpx2.Request, response: httpx2.Response) -> AtlassianError:
+def response_error(
+    request: httpx2.Request, response: httpx2.Response
+) -> AtlassianError:
     status = response.status_code
     try:
         body: object = response.json()
@@ -126,7 +128,9 @@ def response_error(request: httpx2.Request, response: httpx2.Response) -> Atlass
             or body.get("errors")
             or message
         )
-    error = kind(message, status=status, method=request.method, url=str(request.url), body=body)
+    error = kind(
+        message, status=status, method=request.method, url=str(request.url), body=body
+    )
     if isinstance(error, RateLimited):
         error.retry_after = retry_after(response.headers.get("Retry-After"))
     return error

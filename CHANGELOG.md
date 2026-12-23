@@ -50,7 +50,9 @@ These changes affect installations from GitHub before this version.
 
   ```python
   oauth.authorization_url(client_id, redirect_uri, scopes, state)  # before
-  oauth.authorization_url(client_id, redirect_uri=redirect_uri, scopes=scopes, state=state)  # after
+  oauth.authorization_url(
+      client_id, redirect_uri=redirect_uri, scopes=scopes, state=state
+  )  # after
   ```
 
 - `InMemoryTokenStore`, `OAuth3LO`, `TenantLocks`, `TokenStore` and `Tokens` left

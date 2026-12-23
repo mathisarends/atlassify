@@ -23,14 +23,18 @@ class IssueCreate(RequestModel):
     due_date: date | None = None
     custom_fields: dict[str, JsonValue | Doc] = Field(
         default_factory=dict,
-        description="Any other field on the create screen, keyed by display name or field ID.",
+        description=(
+            "Any other field on the create screen, keyed by display name or field ID."
+        ),
     )
 
 
 class IssueUpdate(RequestModel):
     model_config = ConfigDict(
         json_schema_extra={
-            "description": "Omit unchanged fields. Explicit null clears a nullable Jira field."
+            "description": (
+                "Omit unchanged fields. Explicit null clears a nullable Jira field."
+            )
         }
     )
 
@@ -74,7 +78,9 @@ class FieldMeta(ResponseModel):
 def _label(entry: object) -> str:
     if not is_json_object(entry):
         return str(entry)
-    return str(entry.get("value") or entry.get("name") or entry.get("key") or entry.get("id"))
+    return str(
+        entry.get("value") or entry.get("name") or entry.get("key") or entry.get("id")
+    )
 
 
 class IssueRef(ResponseModel):
@@ -123,7 +129,9 @@ class IssueFields(ResponseModel):
     reporter: User | None = None
     created: str | None = None
     updated: str | None = None
-    attachments: list[Attachment] = Field(default_factory=list[Attachment], alias="attachment")
+    attachments: list[Attachment] = Field(
+        default_factory=list[Attachment], alias="attachment"
+    )
 
 
 class Issue(IssueRef):

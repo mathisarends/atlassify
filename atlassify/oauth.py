@@ -46,7 +46,7 @@ class AccessibleResource(ResponseModel):
 
 class TokenStore(Protocol):
     async def load(self, tenant_id: str) -> Tokens | None:
-        """Return the latest token pair for this tenant, or None before authorization."""
+        """Return the tenant's latest token pair, or None before authorization."""
         ...
 
     async def save(self, tenant_id: str, tokens: Tokens) -> None:
@@ -54,11 +54,11 @@ class TokenStore(Protocol):
         ...
 
     def lock(self, tenant_id: str) -> AbstractAsyncContextManager[None]:
-        """Serialize token rotation for this tenant across every client sharing the store."""
+        """Serialize the tenant's token rotation across clients sharing the store."""
         ...
 
 
-# smelt: ignore-next[idioms/prefer-callable-instance] -- TokenStore prescribes the lock method.
+# smelt: ignore-next[idioms/prefer-callable-instance] -- TokenStore prescribes lock.
 class TenantLocks:
     def __init__(self) -> None:
         self._locks: WeakValueDictionary[str, anyio.Lock] = WeakValueDictionary()
@@ -83,7 +83,9 @@ def authorization_url(
     client_id: str, *, redirect_uri: str, scopes: Iterable[str], state: str
 ) -> str:
     if not state:
-        raise InvalidArgument("Supply a random OAuth state bound to the current session")
+        raise InvalidArgument(
+            "Supply a random OAuth state bound to the current session"
+        )
     if isinstance(scopes, str):
         scopes = scopes.split()
     params = urlencode(
@@ -103,11 +105,19 @@ def authorization_url(
 async def _token(
     payload: dict[str, str], transport: Transport | None, retry: RetryPolicy
 ) -> Tokens:
-    request = httpx2.Request("POST", "https://auth.atlassian.com/oauth/token", json=payload)
+    request = httpx2.Request(
+        "POST", "https://auth.atlassian.com/oauth/token", json=payload
+    )
     rotation_can_be_replayed = payload["grant_type"] == "refresh_token"
-    response = await _send(request, transport, retry, idempotent=rotation_can_be_replayed)
+    response = await _send(
+        request, transport, retry, idempotent=rotation_can_be_replayed
+    )
     data = response.json()
-    if not data.get("refresh_token") or not data.get("access_token") or "expires_in" not in data:
+    if (
+        not data.get("refresh_token")
+        or not data.get("access_token")
+        or "expires_in" not in data
+    ):
         raise AuthenticationFailed(
             "Incomplete OAuth token response. Check offline_access consent.",
             method="POST",
@@ -163,22 +173,33 @@ async def exchange_code(
 
 
 async def accessible_sites(
-    access_token: str, *, transport: Transport | None = None, retry: RetryPolicy = RetryPolicy()
+    access_token: str,
+    *,
+    transport: Transport | None = None,
+    retry: RetryPolicy = RetryPolicy(),
 ) -> list[AccessibleResource]:
     merged: dict[str, dict[str, Any]] = {}
-    for resource in await accessible_resources(access_token, transport=transport, retry=retry):
+    for resource in await accessible_resources(
+        access_token, transport=transport, retry=retry
+    ):
         entry = merged.setdefault(resource.id, {**resource.raw, "scopes": []})
         entry["scopes"] = list(dict.fromkeys([*entry["scopes"], *resource.scopes]))
     return [AccessibleResource.model_validate(entry) for entry in merged.values()]
 
 
 async def accessible_resources(
-    access_token: str, *, transport: Transport | None = None, retry: RetryPolicy = RetryPolicy()
+    access_token: str,
+    *,
+    transport: Transport | None = None,
+    retry: RetryPolicy = RetryPolicy(),
 ) -> list[AccessibleResource]:
     request = httpx2.Request(
         "GET",
         "https://api.atlassian.com/oauth/token/accessible-resources",
-        headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json",
+        },
     )
     return [
         AccessibleResource.model_validate(item)
@@ -213,7 +234,11 @@ class OAuth3LO(AuthStrategy):
         return gateway_url(product, self.cloud_id)
 
     async def _current(
-        self, request: httpx2.Request, transport: Transport, *, rejected: str | None = None
+        self,
+        request: httpx2.Request,
+        transport: Transport,
+        *,
+        rejected: str | None = None,
     ) -> Tokens:
         async with self._store.lock(self.tenant_id):
             tokens = await self._store.load(self.tenant_id)
@@ -240,7 +265,9 @@ class OAuth3LO(AuthStrategy):
                         transport,
                         self._retry,
                     )
-                    tokens = fresh.model_copy(update={"scopes": fresh.scopes or tokens.scopes})
+                    tokens = fresh.model_copy(
+                        update={"scopes": fresh.scopes or tokens.scopes}
+                    )
                     await self._store.save(self.tenant_id, tokens)
             self._cached = tokens
             return tokens
@@ -256,7 +283,11 @@ class OAuth3LO(AuthStrategy):
         request.headers["Authorization"] = f"Bearer {tokens.access_token}"
 
     @override
-    async def on_unauthorized(self, request: httpx2.Request, transport: Transport) -> bool:
-        tokens = await self._current(request, transport, rejected=request.headers["Authorization"])
+    async def on_unauthorized(
+        self, request: httpx2.Request, transport: Transport
+    ) -> bool:
+        tokens = await self._current(
+            request, transport, rejected=request.headers["Authorization"]
+        )
         request.headers["Authorization"] = f"Bearer {tokens.access_token}"
         return True

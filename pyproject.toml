@@ -41,8 +41,6 @@ dev = [
 [tool.ruff]
 extend = "ruff.base.toml"
 target-version = "py312"
-# Typed signatures with keyword-only parameters stay on one line; 88 rewraps 53 files.
-line-length = 100
 
 [tool.ruff.lint]
 extend-select = ["ANN", "PT", "T20"]

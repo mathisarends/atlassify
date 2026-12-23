@@ -19,17 +19,26 @@ class RetryPolicy:
     sleep: Callable[[float], Awaitable[None]] = anyio.sleep
 
     def __post_init__(self) -> None:
-        if self.max_attempts < 1 or min(self.base_delay_seconds, self.max_delay_seconds) < 0:
+        if (
+            self.max_attempts < 1
+            or min(self.base_delay_seconds, self.max_delay_seconds) < 0
+        ):
             raise InvalidArgument("Attempts must be positive and delays nonnegative")
 
     def delay(self, attempt: int, header: str | None = None) -> float:
         delay = retry_after(header)
         if delay is not None:
             return delay
-        return uniform(0, min(self.max_delay_seconds, self.base_delay_seconds * 2 ** (attempt - 1)))
+        return uniform(
+            0, min(self.max_delay_seconds, self.base_delay_seconds * 2 ** (attempt - 1))
+        )
 
     async def send(
-        self, transport: Transport, request: httpx2.Request, *, idempotent: bool | None = None
+        self,
+        transport: Transport,
+        request: httpx2.Request,
+        *,
+        idempotent: bool | None = None,
     ) -> httpx2.Response:
         if idempotent is None:
             idempotent = request.method in {"GET", "PUT", "DELETE"}
@@ -48,7 +57,9 @@ class RetryPolicy:
                 status = response.status_code
                 retryable = status == 429 or (idempotent and 500 <= status < 600)
                 header = response.headers.get("Retry-After")
-                worth_waiting = (retry_after(header) or 0) <= self.max_retry_after_seconds
+                worth_waiting = (
+                    retry_after(header) or 0
+                ) <= self.max_retry_after_seconds
                 if not retryable or not worth_waiting or attempt >= self.max_attempts:
                     return response
             await self.sleep(self.delay(attempt, header))

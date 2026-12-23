@@ -1,6 +1,12 @@
 from .attachments import AttachmentsResource
 from .client import JiraClient
-from .dedupe import CustomFieldFingerprint, Dedupe, DedupeStrategy, Fingerprint, LabelFingerprint
+from .dedupe import (
+    CustomFieldFingerprint,
+    Dedupe,
+    DedupeStrategy,
+    Fingerprint,
+    LabelFingerprint,
+)
 from .issues import IssuesResource
 from .meta import FieldResolver
 from .models import (

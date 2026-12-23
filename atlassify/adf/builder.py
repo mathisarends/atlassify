@@ -73,10 +73,14 @@ def rule() -> n.Rule:
 
 
 def image(url: str, alt: str | None = None) -> n.MediaSingle:
-    return n.MediaSingle(content=[n.Media(attrs=n.ExternalMediaAttrs(url=url, alt=alt))])
+    return n.MediaSingle(
+        content=[n.Media(attrs=n.ExternalMediaAttrs(url=url, alt=alt))]
+    )
 
 
-def media(media_id: str, *, collection: str = "", alt: str | None = None) -> n.MediaSingle:
+def media(
+    media_id: str, *, collection: str = "", alt: str | None = None
+) -> n.MediaSingle:
     attrs = n.FileMediaAttrs(id=media_id, collection=collection, alt=alt)
     return n.MediaSingle(content=[n.Media(attrs=attrs)])
 

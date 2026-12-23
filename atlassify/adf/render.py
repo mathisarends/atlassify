@@ -32,7 +32,7 @@ def to_markdown(document: n.Doc | Json | None) -> str:
     return "\n".join(_spaced(root))
 
 
-# smelt: ignore-next[complexity/excess-private-definitions] -- One renderer per ADF node.
+# smelt: ignore-next[complexity/excess-private-definitions] -- One renderer per node.
 def _fallback(default: object) -> WrapValidator:
     def parse(value: object, validate: ValidatorFunctionWrapHandler) -> object:
         try:
@@ -43,13 +43,18 @@ def _fallback(default: object) -> WrapValidator:
     return WrapValidator(parse)
 
 
-type _Label = Annotated[str, BeforeValidator(lambda value: "" if value is None else str(value))]
+type _Label = Annotated[
+    str, BeforeValidator(lambda value: "" if value is None else str(value))
+]
 type _Children[T] = Annotated[tuple[OnErrorOmit[T], ...], _fallback(())]
 
 
 class _Attributes(BaseModel):
     model_config = ConfigDict(
-        from_attributes=True, alias_generator=to_camel, validate_by_name=True, frozen=True
+        from_attributes=True,
+        alias_generator=to_camel,
+        validate_by_name=True,
+        frozen=True,
     )
 
     level: Annotated[int, _fallback(1)] = 1
@@ -148,7 +153,9 @@ def _items(node: _RenderNode, markers: Callable[[int, _RenderNode], str]) -> lis
         marker = markers(index, item)
         body = _nested(item) if _is_container(item) else _paragraph(item)
         indent = " " * len(marker)
-        lines.extend((indent if row else marker) + line for row, line in enumerate(body or [""]))
+        lines.extend(
+            (indent if row else marker) + line for row, line in enumerate(body or [""])
+        )
     return lines
 
 

@@ -8,7 +8,14 @@ import anyio
 import pytest
 from jsonschema.protocols import Validator
 
-from atlassify import Atlassian, BasicTokenAuth, InMemoryTokenStore, OAuth3LO, Tokens, adf
+from atlassify import (
+    Atlassian,
+    BasicTokenAuth,
+    InMemoryTokenStore,
+    OAuth3LO,
+    Tokens,
+    adf,
+)
 from atlassify.confluence import PageCreate, PageUpdate
 from atlassify.core import API, segment
 from atlassify.jira import IssueCreate, IssueUpdate
@@ -25,7 +32,9 @@ class NightlyTokenStore(InMemoryTokenStore):
     async def seed(self) -> None:
         if self.in_ci:
             if not os.getenv("GH_TOKEN", ""):
-                pytest.fail("A repository secrets writer is needed before rotating OAuth tokens")
+                pytest.fail(
+                    "A repository secrets writer is needed before rotating OAuth tokens"
+                )
             value = os.environ["ATLASSIFY_OAUTH_TOKENS"]
         else:
             value = await anyio.Path(self.path).read_text(encoding="utf-8")
@@ -83,18 +92,28 @@ async def test_live_round_trip(mode: str, schema: Validator, attachment: Path) -
         )
         async with AsyncExitStack() as cleanup:
             cleanup.push_async_callback(
-                API(atl, "jira").request, "DELETE", f"/rest/api/3/issue/{segment(issue.key)}"
+                API(atl, "jira").request,
+                "DELETE",
+                f"/rest/api/3/issue/{segment(issue.key)}",
             )
             assert (await jira.issues.get(issue.key)).fields.summary == title
-            await jira.issues.update(issue.key, IssueUpdate(labels=["atlassify-contract"]))
+            await jira.issues.update(
+                issue.key, IssueUpdate(labels=["atlassify-contract"])
+            )
             await jira.issues.add_comment(issue.key, body)
-            await jira.issues.add_remote_link(issue.key, "https://example.org/", "Contract")
+            await jira.issues.add_remote_link(
+                issue.key, "https://example.org/", "Contract"
+            )
             assert await jira.attachments.upload(issue.key, [attachment])
         space = await conf.spaces.get_by_key(env["ATLASSIFY_SPACE"])
-        page = await conf.pages.create(PageCreate(space_id=space.id, title=title, body=body))
+        page = await conf.pages.create(
+            PageCreate(space_id=space.id, title=title, body=body)
+        )
         async with AsyncExitStack() as cleanup:
             cleanup.push_async_callback(
-                API(atl, "confluence").request, "DELETE", f"/wiki/api/v2/pages/{segment(page.id)}"
+                API(atl, "confluence").request,
+                "DELETE",
+                f"/wiki/api/v2/pages/{segment(page.id)}",
             )
             fetched = await conf.pages.get(page.id, body=True)
             assert fetched.body is not None
