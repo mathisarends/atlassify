@@ -28,6 +28,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: policy
+        name: House policy copies
+        entry: uv run --locked house-policy sync --check
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: ty
         name: ty
         entry: uv run --locked ty check --error-on-warning

@@ -39,15 +39,13 @@ dev = [
 ]
 
 [tool.ruff]
+extend = "ruff.base.toml"
 target-version = "py312"
+# Typed signatures with keyword-only parameters stay on one line; 88 rewraps 53 files.
 line-length = 100
 
 [tool.ruff.lint]
-select = [
-    "E", "F", "I", "UP", "B", "BLE", "ASYNC", "RUF", "ANN", "C4", "SIM", "PT",
-    "C90", "PLR0911", "PLR0912", "PLR0915", "PERF", "PIE", "RET",
-    "PLC0415", "PTH", "DTZ", "G", "LOG", "T20",
-]
+extend-select = ["ANN", "PT", "T20"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["atlassify.core.retry.RetryPolicy", "atlassify.core.RetryPolicy"]

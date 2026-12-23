@@ -4,8 +4,7 @@ from dataclasses import dataclass
 from markdown_it import MarkdownIt
 from markdown_it.tree import SyntaxTreeNode
 
-from . import builder
-from . import nodes as n
+from . import builder, nodes as n
 
 _PARSER = MarkdownIt("commonmark")
 _PARSER.enable(["table", "strikethrough"])

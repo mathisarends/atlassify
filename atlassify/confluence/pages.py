@@ -4,8 +4,7 @@ from pydantic import ConfigDict
 from pydantic.alias_generators import to_camel
 
 from atlassify.adf import Doc
-from atlassify.core import API, Conflict, CursorPaginator, RequestModel, segment
-from atlassify.core import Page as PageData
+from atlassify.core import API, Conflict, CursorPaginator, Page as PageData, RequestModel, segment
 
 from .models import Page, PageCreate, PageUpdate, SearchResult, Space
 from .spaces import SpacesResource

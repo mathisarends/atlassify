@@ -13,7 +13,7 @@ uv build
 
 Run `uv run prek install` once to enable the [commit hooks](.pre-commit-config.yml)
 in a checkout. The hooks check the lockfile, Ruff lint and formatting, Smelt,
-ty and Pyright. They leave the source files untouched. Both type checkers
+the house policy copies, ty and Pyright. They leave the source files untouched. Both type checkers
 cover `atlassify` and `tests` with Python 3.12 as the target.
 
 ## House policy
@@ -44,6 +44,10 @@ uv run smelt check --strict-coverage --fail-on warning --format concise
 uv run ty check --error-on-warning
 uv run pyright --warnings
 ```
+
+`smelt.base.yml` and `ruff.base.toml` are copies of the shared house policy.
+Never edit them. Put deviations into `smelt.yml` or `[tool.ruff]`, and run
+`uv run house-policy sync` after raising the Smelt and `house-policy` pins.
 
 Coding agents read the [Smelt skill](.agents/skills/smelt/SKILL.md). Refresh it
 with `uv run smelt skill install --force` whenever the pinned Smelt version
