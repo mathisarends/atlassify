@@ -28,7 +28,7 @@ retry_cases = pytest.mark.parametrize(
 
 
 @retry_cases
-async def test_network_failure(method: str, override: bool | None, attempts: int) -> None:
+async def test_network_failure(method: str, *, override: bool | None, attempts: int) -> None:
     calls: list[http.Request] = []
     delays: list[float] = []
 
@@ -51,7 +51,7 @@ async def test_network_failure(method: str, override: bool | None, attempts: int
 
 
 @retry_cases
-async def test_server_error(method: str, override: bool | None, attempts: int) -> None:
+async def test_server_error(method: str, *, override: bool | None, attempts: int) -> None:
     calls: list[http.Request] = []
     delays: list[float] = []
 

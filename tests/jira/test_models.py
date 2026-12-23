@@ -60,7 +60,7 @@ def test_option_labels() -> None:
     ("wanted", "matches"),
     [("31", True), ("start progress", True), ("In Progress", True), ("Done", False)],
 )
-def test_transition_reference(wanted: str, matches: bool) -> None:
+def test_transition_reference(wanted: str, *, matches: bool) -> None:
     transition = Transition.model_validate(
         {"id": "31", "name": "Start progress", "to": {"name": "In Progress", "id": "3"}}
     )

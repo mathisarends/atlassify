@@ -134,7 +134,7 @@ async def test_consent_resources_and_code() -> None:
 
 
 @pytest.mark.parametrize("expired", [True, False])
-async def test_parallel_rotation(expired: bool) -> None:
+async def test_parallel_rotation(*, expired: bool) -> None:
     store = InMemoryTokenStore()
     await store.save(
         "tenant",
