@@ -76,6 +76,14 @@ These changes affect installations from GitHub before this version.
   Text(text="a")  # after
   ```
 
+- `adf.from_markdown` no longer accepts `media=None`. Omit the argument or pass
+  an empty mapping.
+
+  ```python
+  adf.from_markdown(text, media=None)  # before
+  adf.from_markdown(text)  # after
+  ```
+
 - `API.page` and the fetch functions of `OffsetPaginator`, `TokenPaginator` and
   `CursorPaginator` return the model `atlassify.core.Page` instead of a
   dictionary. The `parse` callback receives an `object`.

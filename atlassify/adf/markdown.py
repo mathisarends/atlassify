@@ -14,9 +14,9 @@ _SPANS = frozenset({"inline", "image", "link", *_MARKS})
 _BREAKS = ("<br>", "<br/>", "<br />")
 
 
-def from_markdown(source: str, *, media: Mapping[str, n.MediaSingle] | None = None) -> n.Doc:
+def from_markdown(source: str, *, media: Mapping[str, n.MediaSingle] = {}) -> n.Doc:
     tree = SyntaxTreeNode(_PARSER.parse(source))
-    converter = _Converter(media if media is not None else {})
+    converter = _Converter(media)
     return n.Doc(content=list(converter.blocks(tree)))
 
 
