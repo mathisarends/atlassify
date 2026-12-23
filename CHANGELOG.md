@@ -22,7 +22,7 @@
 - Jira system fields on create, projects, users, transitions, issue links,
   comment reads and browser links. Confluence space list, CQL search and
   browser links.
-- Development checks use Smelt 0.33.0. Module names keep at most two
+- Development checks use Smelt 0.34.0. Module names keep at most two
   underscore-separated parts and no shared prefix among imported siblings.
   Pydantic unions discriminate on `type`, and frozen models hold no mutable
   collections. Duplicate string enums, repeated `Annotated` parameters and
