@@ -44,7 +44,9 @@ class MediaSource(StrEnum):
 
 
 class Node(BaseModel):
-    model_config = ConfigDict(extra="forbid", serialize_by_alias=True, validate_by_name=True)
+    model_config = ConfigDict(
+        extra="forbid", serialize_by_alias=True, validate_by_name=True
+    )
 
 
 class Strong(Node):
@@ -76,13 +78,17 @@ class Link(Node):
     attrs: LinkAttrs
 
 
-type Mark = Annotated[Strong | Em | Code | Strike | Underline | Link, Field(discriminator="type")]
+type Mark = Annotated[
+    Strong | Em | Code | Strike | Underline | Link, Field(discriminator="type")
+]
 
 
 class Text(Node):
     type: Literal[NodeType.TEXT] = NodeType.TEXT
     text: str = Field(min_length=1)
-    marks: list[Mark] = Field(default_factory=list[Mark], exclude_if=lambda marks: not marks)
+    marks: list[Mark] = Field(
+        default_factory=list[Mark], exclude_if=lambda marks: not marks
+    )
 
 
 class HardBreak(Node):
@@ -147,7 +153,9 @@ class CodeAttrs(Node):
 
 class CodeBlock(Node):
     type: Literal[NodeType.CODE_BLOCK] = NodeType.CODE_BLOCK
-    attrs: CodeAttrs | None = Field(default=None, exclude_if=lambda value: value is None)
+    attrs: CodeAttrs | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     content: list[Text] = Field(default_factory=list[Text])
 
     @field_validator("content")
@@ -159,7 +167,8 @@ class CodeBlock(Node):
 
 
 type ListBlock = Annotated[
-    Paragraph | BulletList | OrderedList | CodeBlock | MediaSingle, Field(discriminator="type")
+    Paragraph | BulletList | OrderedList | CodeBlock | MediaSingle,
+    Field(discriminator="type"),
 ]
 
 
@@ -179,7 +188,9 @@ class OrderAttrs(Node):
 
 class OrderedList(Node):
     type: Literal[NodeType.ORDERED_LIST] = NodeType.ORDERED_LIST
-    attrs: OrderAttrs | None = Field(default=None, exclude_if=lambda value: value is None)
+    attrs: OrderAttrs | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     content: list[ListItem] = Field(min_length=1)
 
 
@@ -212,7 +223,13 @@ class Media(Node):
 
 
 type MediaLayout = Literal[
-    "center", "wide", "full-width", "wrap-left", "wrap-right", "align-start", "align-end"
+    "center",
+    "wide",
+    "full-width",
+    "wrap-left",
+    "wrap-right",
+    "align-start",
+    "align-end",
 ]
 
 
@@ -222,7 +239,9 @@ class MediaSingleAttrs(Node):
 
 class MediaSingle(Node):
     model_config = ConfigDict(
-        json_schema_extra={"description": "One image, video or other file shown inline."}
+        json_schema_extra={
+            "description": "One image, video or other file shown inline."
+        }
     )
 
     type: Literal[NodeType.MEDIA_SINGLE] = NodeType.MEDIA_SINGLE
@@ -270,8 +289,8 @@ class TableCell(Node):
 
 class TableRow(Node):
     type: Literal[NodeType.TABLE_ROW] = NodeType.TABLE_ROW
-    content: list[Annotated[TableHeader | TableCell, Field(discriminator="type")]] = Field(
-        min_length=1
+    content: list[Annotated[TableHeader | TableCell, Field(discriminator="type")]] = (
+        Field(min_length=1)
     )
 
 
@@ -305,4 +324,6 @@ class Doc(Node):
         return self.model_dump_json()
 
 
-type IncomingDoc = Annotated[Doc | dict[str, JsonValue], Field(union_mode="left_to_right")]
+type IncomingDoc = Annotated[
+    Doc | dict[str, JsonValue], Field(union_mode="left_to_right")
+]

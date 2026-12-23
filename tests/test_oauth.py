@@ -25,7 +25,11 @@ from tests.conftest import fixture
 
 pytestmark = pytest.mark.anyio
 CALLBACK = "https://example.test/consent?source=docs"
-PAIR = {"access_token": "access-new", "refresh_token": "refresh-new", "expires_in": 3600}
+PAIR = {
+    "access_token": "access-new",
+    "refresh_token": "refresh-new",
+    "expires_in": 3600,
+}
 NOW = 1_700_000_000
 
 
@@ -58,12 +62,17 @@ class CountingStore(InMemoryTokenStore):
 
 
 def pair(expires_in: int = 999) -> Tokens:
-    return Tokens(access_token="old", refresh_token="rotate", expires_at=NOW + expires_in)
+    return Tokens(
+        access_token="old", refresh_token="rotate", expires_at=NOW + expires_in
+    )
 
 
 def test_space_delimited_scopes() -> None:
     url = oauth.authorization_url(
-        "app", redirect_uri=CALLBACK, scopes="read:jira-work write:jira-work", state="state"
+        "app",
+        redirect_uri=CALLBACK,
+        scopes="read:jira-work write:jira-work",
+        state="state",
     )
     assert parse_qs(urlsplit(url).query)["scope"] == [
         "read:jira-work write:jira-work offline_access"
@@ -102,7 +111,10 @@ async def test_consent_resources_and_code() -> None:
                 "grant_type": "authorization_code",
             }
             return http.Response(200, json=PAIR)
-        assert str(request.url) == "https://api.atlassian.com/oauth/token/accessible-resources"
+        assert (
+            str(request.url)
+            == "https://api.atlassian.com/oauth/token/accessible-resources"
+        )
         assert request.headers["Authorization"] == "Bearer access-new"
         return http.Response(
             200,
@@ -129,17 +141,21 @@ async def test_consent_resources_and_code() -> None:
         assert tokens.expires_at == NOW + 3600
         assert tokens.refresh_token == "refresh-new"
         assert "refresh-new" not in repr(tokens)
-        resources = await oauth.accessible_resources(tokens.access_token, transport=transport)
+        resources = await oauth.accessible_resources(
+            tokens.access_token, transport=transport
+        )
         assert [r.cloud_id for r in resources] == ["a", "b"]
 
 
 @pytest.mark.parametrize("expired", [True, False])
-async def test_parallel_rotation(expired: bool) -> None:
+async def test_parallel_rotation(*, expired: bool) -> None:
     store = InMemoryTokenStore()
     await store.save(
         "tenant",
         Tokens(
-            access_token="old", refresh_token="rotate", expires_at=NOW + (5 if expired else 999)
+            access_token="old",
+            refresh_token="rotate",
+            expires_at=NOW + (5 if expired else 999),
         ),
     )
     refreshes: list[dict[str, str]] = []
@@ -206,7 +222,11 @@ async def test_refusal_after_refresh_and_missing_tokens() -> None:
         with pytest.raises(AuthenticationFailed) as ctx:
             await atl.jira.issues.get("A-1")
         assert ctx.value.status == 401
-        assert requests == ["api.atlassian.com", "auth.atlassian.com", "api.atlassian.com"]
+        assert requests == [
+            "api.atlassian.com",
+            "auth.atlassian.com",
+            "api.atlassian.com",
+        ]
 
 
 @pytest.mark.parametrize(
@@ -271,7 +291,9 @@ async def test_revoked_grant_requires_reauthorization() -> None:
 
     async with (
         http.AsyncClient(transport=http.MockTransport(handler)) as client,
-        Atlassian(auth=strategy(CountingStore(pair(expires_in=5))), http_client=client) as atl,
+        Atlassian(
+            auth=strategy(CountingStore(pair(expires_in=5))), http_client=client
+        ) as atl,
     ):
         with pytest.raises(ReauthorizationRequired, match="invalid refresh token"):
             await atl.jira.issues.get("SHOP-12")
@@ -304,7 +326,9 @@ async def test_refresh_is_replayed_after_a_dropped_connection() -> None:
 async def test_app_connects_a_tenant_and_reuses_its_site_client() -> None:
     def handler(request: http.Request) -> http.Response:
         if request.url.host == "auth.atlassian.com":
-            return http.Response(200, json={**PAIR, "scope": "read:jira-work read:page:confluence"})
+            return http.Response(
+                200, json={**PAIR, "scope": "read:jira-work read:page:confluence"}
+            )
         assert request.headers["Authorization"] == "Bearer access-new"
         if request.url.path == "/oauth/token/accessible-resources":
             site = {"id": "abc", "name": "Shop", "url": "https://shop.atlassian.net"}
@@ -322,10 +346,15 @@ async def test_app_connects_a_tenant_and_reuses_its_site_client() -> None:
     async with (
         http.AsyncClient(transport=http.MockTransport(handler)) as client,
         OAuthApp(
-            client_id="app", client_secret="secret", token_store=store, http_client=client
+            client_id="app",
+            client_secret="secret",
+            token_store=store,
+            http_client=client,
         ) as app,
     ):
-        consent = parse_qs(urlsplit(app.authorization_url(CALLBACK, ["read:jira-work"], "s")).query)
+        consent = parse_qs(
+            urlsplit(app.authorization_url(CALLBACK, ["read:jira-work"], "s")).query
+        )
         assert consent["client_id"] == ["app"]
         before = app.site("tenant", "abc")
         sites = await app.connect("tenant", "123", redirect_uri=CALLBACK)
@@ -336,7 +365,10 @@ async def test_app_connects_a_tenant_and_reuses_its_site_client() -> None:
         assert atl is app.site("tenant", "abc")
         assert atl is not before
         assert (await atl.jira.issues.get("SHOP-12")).key == "SHOP-12"
-        assert atl.jira.issues.web_url("SHOP-12") == "https://shop.atlassian.net/browse/SHOP-12"
+        assert (
+            atl.jira.issues.web_url("SHOP-12")
+            == "https://shop.atlassian.net/browse/SHOP-12"
+        )
         assert not client.is_closed
     saved = await store.load("tenant")
     assert saved is not None

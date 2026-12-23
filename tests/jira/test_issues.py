@@ -25,19 +25,35 @@ async def test_string_field_and_rich_custom_value(
         "SHOP-12", IssueUpdate(custom_fields={"customfield_10050": ticket.description})
     )
     assert ticket.description is not None
-    assert server.payload()["fields"]["customfield_10050"] == ticket.description.model_dump()
+    assert (
+        server.payload()["fields"]["customfield_10050"]
+        == ticket.description.model_dump()
+    )
     with pytest.raises(ValidationFailed) as ctx:
-        await jira.issues.update("SHOP-12", IssueUpdate(custom_fields={"Severity": "Unknown"}))
+        await jira.issues.update(
+            "SHOP-12", IssueUpdate(custom_fields={"Severity": "Unknown"})
+        )
     assert ctx.value.method == "PUT"
     assert ctx.value.url.endswith(KEY)
 
 
-async def test_create_and_cache(atl: Atlassian, server: Server, ticket: IssueCreate) -> None:
+async def test_create_and_cache(
+    atl: Atlassian, server: Server, ticket: IssueCreate
+) -> None:
     server.queue("jira/types", "jira/fields", "jira/created", "jira/created")
     for _ in range(2):
         ref = await atl.jira.issues.create(ticket)
-        assert (ref.key, ref.id, ref.url) == ("SHOP-12", "10011", fixture("jira/created")["self"])
-    assert server.routes == [("GET", META), ("GET", META + "/1"), ("POST", ISSUE), ("POST", ISSUE)]
+        assert (ref.key, ref.id, ref.url) == (
+            "SHOP-12",
+            "10011",
+            fixture("jira/created")["self"],
+        )
+    assert server.routes == [
+        ("GET", META),
+        ("GET", META + "/1"),
+        ("POST", ISSUE),
+        ("POST", ISSUE),
+    ]
     assert dict(server.requests[0].url.params) == {"startAt": "0", "maxResults": "50"}
     assert ticket.description is not None
     assert server.payload() == {
@@ -74,11 +90,17 @@ async def test_read_update_and_links(atl: Atlassian, server: Server) -> None:
     assert issue.fields.assignee.account_id == "abc"
     assert isinstance(issue.fields.description, adf.Doc)
     assert server.requests[0].url.params["fields"] == "summary,labels"
-    await jira.issues.update(issue.key, IssueUpdate(labels=["done"], assignee_account_id=None))
+    await jira.issues.update(
+        issue.key, IssueUpdate(labels=["done"], assignee_account_id=None)
+    )
     assert server.payload() == {"fields": {"labels": ["done"], "assignee": None}}
-    link = await jira.issues.add_remote_link(issue.key, "https://example.test", "Report")
+    link = await jira.issues.add_remote_link(
+        issue.key, "https://example.test", "Report"
+    )
     assert link.id == "7"
-    assert server.payload() == {"object": {"url": "https://example.test", "title": "Report"}}
+    assert server.payload() == {
+        "object": {"url": "https://example.test", "title": "Report"}
+    }
     await jira.issues.update(issue.key, IssueUpdate(custom_fields={"Severity": "Low"}))
     assert server.payload() == {"fields": {"customfield_10042": {"id": "1"}}}
     assert server.routes == [
@@ -92,7 +114,9 @@ async def test_read_update_and_links(atl: Atlassian, server: Server) -> None:
 
 
 async def test_search_is_lazy(atl: Atlassian, server: Server) -> None:
-    server.queue({"issues": [fixture("jira/issue")], "nextPageToken": "a+b"}, "jira/search")
+    server.queue(
+        {"issues": [fixture("jira/issue")], "nextPageToken": "a+b"}, "jira/search"
+    )
     issues = atl.jira.issues.search("project = SHOP", max_results=1)
     assert not server.requests
     assert [i.key async for i in issues] == ["SHOP-12", "SHOP-12"]
@@ -100,7 +124,9 @@ async def test_search_is_lazy(atl: Atlassian, server: Server) -> None:
     assert server.requests[-1].url.params["jql"] == "project = SHOP"
 
 
-async def test_required_system_fields_can_be_supplied(atl: Atlassian, server: Server) -> None:
+async def test_required_system_fields_can_be_supplied(
+    atl: Atlassian, server: Server
+) -> None:
     components = {
         "fieldId": "components",
         "name": "Components",
@@ -113,7 +139,9 @@ async def test_required_system_fields_can_be_supplied(atl: Atlassian, server: Se
         "allowedValues": [{"name": "1.0"}],
     }
     environment = {"fieldId": "environment", "name": "Environment"}
-    server.queue({"fields": [components, versions, environment]}, "jira/created", "jira/created")
+    server.queue(
+        {"fields": [components, versions, environment]}, "jira/created", "jira/created"
+    )
     issue = IssueCreate(
         project="SHOP",
         issue_type="1",
@@ -156,7 +184,9 @@ async def test_transition_by_status_name(atl: Atlassian, server: Server) -> None
     taken = await atl.jira.issues.transition("SHOP-12", "done")
     assert (taken.id, taken.status) == ("21", "Done")
     assert server.payload() == {"transition": {"id": "21"}}
-    with pytest.raises(ValidationFailed, match="Start -> In Progress, Finish -> Done") as ctx:
+    with pytest.raises(
+        ValidationFailed, match="Start -> In Progress, Finish -> Done"
+    ) as ctx:
         await atl.jira.issues.transition("SHOP-12", "Review")
     assert ctx.value.url.endswith(KEY)
     assert server.routes == [
@@ -167,11 +197,18 @@ async def test_transition_by_status_name(atl: Atlassian, server: Server) -> None
 
 
 async def test_links_comments_and_web_url(atl: Atlassian, server: Server) -> None:
-    link_types = [{"id": "1", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"}]
+    link_types = [
+        {"id": "1", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"}
+    ]
     server.queue(
         http.Response(201),
         {"issueLinkTypes": link_types},
-        {"comments": [fixture("jira/comment")], "startAt": 0, "maxResults": 50, "total": 1},
+        {
+            "comments": [fixture("jira/comment")],
+            "startAt": 0,
+            "maxResults": 50,
+            "total": 1,
+        },
     )
     issues = atl.jira.issues
     await issues.link("SHOP-1", "SHOP-2", "Blocks")
@@ -181,7 +218,9 @@ async def test_links_comments_and_web_url(atl: Atlassian, server: Server) -> Non
         "inwardIssue": {"key": "SHOP-2"},
     }
     assert [t.outward for t in await issues.link_types()] == ["blocks"]
-    comments = [comment async for comment in issues.comments("SHOP-12", newest_first=True)]
+    comments = [
+        comment async for comment in issues.comments("SHOP-12", newest_first=True)
+    ]
     assert [comment.id for comment in comments] == ["23"]
     assert server.requests[-1].url.params["orderBy"] == "-created"
     assert server.routes == [

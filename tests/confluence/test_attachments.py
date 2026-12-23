@@ -13,7 +13,9 @@ async def test_upload_replaces_files_with_the_same_name(
     atl: Atlassian, server: Server, attachment: Path
 ) -> None:
     server.queue("confluence/attachments")
-    results = await atl.confluence.attachments.upload("12", [attachment, Upload("a.png", b"png")])
+    results = await atl.confluence.attachments.upload(
+        "12", [attachment, Upload("a.png", b"png")]
+    )
     assert results[0].id == "att333"
     assert server.routes == [("PUT", "/wiki/rest/api/content/12/child/attachment")]
     request = server.requests[0]

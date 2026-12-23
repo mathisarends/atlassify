@@ -1,7 +1,13 @@
 import pytest
 
 from atlassify import AtlassianError
-from atlassify.core import CursorPaginator, OffsetPaginator, Page, TokenPaginator, is_json_object
+from atlassify.core import (
+    CursorPaginator,
+    OffsetPaginator,
+    Page,
+    TokenPaginator,
+    is_json_object,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -31,7 +37,10 @@ async def test_paginators() -> None:
     async def cursor(query: str | None) -> Page:
         if query is None:
             return Page.model_validate(
-                {"results": [], "_links": {"next": "https://other.invalid/path?cursor=abc"}}
+                {
+                    "results": [],
+                    "_links": {"next": "https://other.invalid/path?cursor=abc"},
+                }
             )
         assert query == "cursor=abc"
         return Page.model_validate({"results": [{"v": "last"}]})

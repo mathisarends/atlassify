@@ -39,7 +39,9 @@ class MultipartStream(httpx2.AsyncByteStream):
         self._parts = parts
         self._tail = f"--{boundary}--\r\n".encode()
         self.content_type = f"multipart/form-data; boundary={boundary}"
-        self.content_length = sum(len(p.head) + p.size + 2 for p in parts) + len(self._tail)
+        self.content_length = sum(len(p.head) + p.size + 2 for p in parts) + len(
+            self._tail
+        )
 
     @override
     async def __aiter__(self) -> AsyncIterator[bytes]:

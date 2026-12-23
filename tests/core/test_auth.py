@@ -4,7 +4,9 @@ from atlassify import BasicTokenAuth
 from atlassify.core.auth import site_origin
 
 
-@pytest.mark.parametrize("site", [None, "invalid.example.com", "a/b", "foo@site.atlassian.net"])
+@pytest.mark.parametrize(
+    "site", [None, "invalid.example.com", "a/b", "foo@site.atlassian.net"]
+)
 def test_basic_auth_rejects_non_site_hosts(site: str | None) -> None:
     auth = BasicTokenAuth("a", "b")
     with pytest.raises(ValueError, match="site name"):
@@ -21,7 +23,10 @@ def test_site_url_normalization(site: str) -> None:
 
 def test_scoped_token_uses_the_gateway() -> None:
     auth = BasicTokenAuth("a", "b", cloud_id="abc/1")
-    assert auth.base_url("confluence", None) == "https://api.atlassian.com/ex/confluence/abc%2F1"
+    assert (
+        auth.base_url("confluence", None)
+        == "https://api.atlassian.com/ex/confluence/abc%2F1"
+    )
     with pytest.raises(ValueError, match="cloud_id"):
         BasicTokenAuth("a", "b", cloud_id="..").base_url("jira", None)
 

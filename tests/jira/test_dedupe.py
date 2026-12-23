@@ -12,7 +12,9 @@ KEY = "/rest/api/3/issue/SHOP-12"
 SEARCH = "/rest/api/3/search/jql"
 
 
-async def test_ensure_concurrent(atl: Atlassian, server: Server, ticket: IssueCreate) -> None:
+async def test_ensure_concurrent(
+    atl: Atlassian, server: Server, ticket: IssueCreate
+) -> None:
     server.queue({"issues": []}, "jira/types", "jira/fields", "jira/created")
     dedupe = Dedupe("checkout/hidden")
     results: list[CreateResult] = []
@@ -41,10 +43,16 @@ async def test_existing_comment_and_skip(
 ) -> None:
     server.queue("jira/search", "jira/comment", "jira/search")
     for action in ("comment", "skip"):
-        result = await atl.jira.issues.ensure(ticket, dedupe=Dedupe("key", on_duplicate=action))
+        result = await atl.jira.issues.ensure(
+            ticket, dedupe=Dedupe("key", on_duplicate=action)
+        )
         assert not result.created
         assert result.issue.key == "SHOP-12"
-    assert server.routes == [("GET", SEARCH), ("POST", KEY + "/comment"), ("GET", SEARCH)]
+    assert server.routes == [
+        ("GET", SEARCH),
+        ("POST", KEY + "/comment"),
+        ("GET", SEARCH),
+    ]
     assert ticket.description is not None
     assert server.payload(1) == {"body": ticket.description.model_dump()}
 

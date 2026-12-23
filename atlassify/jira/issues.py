@@ -27,7 +27,9 @@ def _fields_param(fields: Sequence[str]) -> str:
 
 
 class IssuesResource:
-    def __init__(self, api: API, resolver: FieldResolver, *, dedupe_ttl: float = 30) -> None:
+    def __init__(
+        self, api: API, resolver: FieldResolver, *, dedupe_ttl: float = 30
+    ) -> None:
         self._api = api
         self.resolver = resolver
         self._recent = Cache[str, IssueRef](dedupe_ttl)
@@ -35,11 +37,16 @@ class IssuesResource:
     async def ensure(self, issue: IssueCreate, *, dedupe: Dedupe) -> CreateResult:
         fp = dedupe.fingerprint
         plan = await dedupe.strategy.prepare(issue, fp, self.resolver)
-        query = f"project = {dumps(issue.project)} AND {plan.predicate} AND statusCategory != Done"
+        query = (
+            f"project = {dumps(issue.project)} AND {plan.predicate}"
+            " AND statusCategory != Done"
+        )
         async with self._recent.lock(query):
             match = self._recent.get(query)
             if match is None:
-                fields = [plan.verify_field] if plan.verify_field is not None else ["labels"]
+                fields = (
+                    [plan.verify_field] if plan.verify_field is not None else ["labels"]
+                )
                 async for candidate in self.search(query, fields=fields):
                     if (
                         plan.verify_field is None
@@ -52,7 +59,9 @@ class IssuesResource:
                 self._recent.put(query, created)
                 return CreateResult(issue=created, created=True)
             if dedupe.on_duplicate == "comment":
-                await self.add_comment(match.key, issue.description or doc(p(issue.summary)))
+                await self.add_comment(
+                    match.key, issue.description or doc(p(issue.summary))
+                )
             return CreateResult(issue=match, created=False)
 
     async def create(self, issue: IssueCreate, *, idempotent: bool = False) -> IssueRef:
@@ -68,15 +77,22 @@ class IssuesResource:
             current = (await self.get(key, fields=["project", "issuetype"])).fields
             if current.project is None or current.issue_type is None:
                 raise self.resolver.invalid(
-                    {"issuetype": "Missing project or issue type on issue"}, issue_key=key
+                    {"issuetype": "Missing project or issue type on issue"},
+                    issue_key=key,
                 )
-            metadata = await self.resolver.metadata(current.project.key, current.issue_type.id)
+            metadata = await self.resolver.metadata(
+                current.project.key, current.issue_type.id
+            )
         fields = self.resolver.update_fields(key, issue, metadata)
-        await self._api.request("PUT", f"{_ISSUE}/{segment(key)}", json={"fields": fields})
+        await self._api.request(
+            "PUT", f"{_ISSUE}/{segment(key)}", json={"fields": fields}
+        )
 
     async def get(self, key: str, *, fields: Sequence[str] | None = None) -> Issue:
         params = {"fields": _fields_param(fields)} if fields is not None else None
-        response = await self._api.request("GET", f"{_ISSUE}/{segment(key)}", params=params)
+        response = await self._api.request(
+            "GET", f"{_ISSUE}/{segment(key)}", params=params
+        )
         return Issue.model_validate(response.json())
 
     def search(
@@ -109,7 +125,9 @@ class IssuesResource:
         )
         return RemoteLink.model_validate(response.json())
 
-    async def add_comment(self, key: str, body: Doc, *, idempotent: bool = False) -> Comment:
+    async def add_comment(
+        self, key: str, body: Doc, *, idempotent: bool = False
+    ) -> Comment:
         response = await self._api.request(
             "POST",
             f"{_ISSUE}/{segment(key)}/comment",
@@ -118,12 +136,18 @@ class IssuesResource:
         )
         return Comment.model_validate(response.json())
 
-    def comments(self, key: str, *, newest_first: bool = False) -> AsyncIterator[Comment]:
+    def comments(
+        self, key: str, *, newest_first: bool = False
+    ) -> AsyncIterator[Comment]:
         path = f"{_ISSUE}/{segment(key)}/comment"
         order = "-created" if newest_first else "created"
 
         async def fetch(start: int) -> Page:
-            params: dict[str, str | int] = {"startAt": start, "maxResults": 50, "orderBy": order}
+            params: dict[str, str | int] = {
+                "startAt": start,
+                "maxResults": 50,
+                "orderBy": order,
+            }
             return await self._api.page(path, params=params)
 
         return aiter(OffsetPaginator(fetch, Comment.model_validate, "comments"))
@@ -134,10 +158,8 @@ class IssuesResource:
         reachable_statuses = {t.status for t in matches}
         if len(reachable_statuses) != 1:
             names = ", ".join(f"{t.name} -> {t.status}" for t in available)
-            raise self.resolver.invalid(
-                {"transition": f"No single transition matches {to!r}. Available: {names}"},
-                issue_key=key,
-            )
+            message = f"No single transition matches {to!r}. Available: {names}"
+            raise self.resolver.invalid({"transition": message}, issue_key=key)
         await self._api.request(
             "POST",
             f"{_ISSUE}/{segment(key)}/transitions",
@@ -146,12 +168,18 @@ class IssuesResource:
         return matches[0]
 
     async def transitions(self, key: str) -> list[Transition]:
-        response = await self._api.request("GET", f"{_ISSUE}/{segment(key)}/transitions")
-        return [Transition.model_validate(item) for item in response.json()["transitions"]]
+        response = await self._api.request(
+            "GET", f"{_ISSUE}/{segment(key)}/transitions"
+        )
+        return [
+            Transition.model_validate(item) for item in response.json()["transitions"]
+        ]
 
     async def link_types(self) -> list[LinkType]:
         response = await self._api.request("GET", "/rest/api/3/issueLinkType")
-        return [LinkType.model_validate(item) for item in response.json()["issueLinkTypes"]]
+        return [
+            LinkType.model_validate(item) for item in response.json()["issueLinkTypes"]
+        ]
 
     async def link(self, outward: str, inward: str, link_type: str = "Relates") -> None:
         payload = {

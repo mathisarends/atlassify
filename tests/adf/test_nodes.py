@@ -20,7 +20,9 @@ from atlassify.adf import nodes as n
             {
                 "type": "doc",
                 "version": 1,
-                "content": [{"type": "paragraph", "content": [{"type": "table", "content": []}]}],
+                "content": [
+                    {"type": "paragraph", "content": [{"type": "table", "content": []}]}
+                ],
             }
         ),
         lambda: n.Text.model_validate({"type": "text", "text": "x", "extra": False}),

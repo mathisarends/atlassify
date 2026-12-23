@@ -58,7 +58,9 @@ class Connection:
             await self.owned.aclose()
 
 
-def connect(transport: Transport | None, http_client: httpx2.AsyncClient | None) -> Connection:
+def connect(
+    transport: Transport | None, http_client: httpx2.AsyncClient | None
+) -> Connection:
     if transport is None:
         owned = HttpxTransport(http_client)
         return Connection(owned, owned)

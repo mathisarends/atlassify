@@ -41,7 +41,9 @@ class Server:
         self.pending: list[httpx2.Response] = []
         self.schema = schema
 
-    def queue(self, *responses: str | dict[str, Any] | list[Any] | httpx2.Response) -> None:
+    def queue(
+        self, *responses: str | dict[str, Any] | list[Any] | httpx2.Response
+    ) -> None:
         for item in responses:
             if isinstance(item, str):
                 item = _read_fixture(item)
@@ -83,7 +85,9 @@ def server(schema: Validator) -> Iterator[Server]:
 
 @pytest.fixture
 async def atl(server: Server) -> AsyncIterator[Atlassian]:
-    async with httpx2.AsyncClient(transport=httpx2.MockTransport(server.handle)) as client:
+    async with httpx2.AsyncClient(
+        transport=httpx2.MockTransport(server.handle)
+    ) as client:
         async with Atlassian(
             site="example",
             auth=BasicTokenAuth("a", "b"),

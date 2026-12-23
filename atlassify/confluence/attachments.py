@@ -15,7 +15,9 @@ class AttachmentsResource:
         )
         return [Attachment.model_validate(item) for item in response.json()["results"]]
 
-    def media(self, page_id: str, attachment: Attachment, *, alt: str | None = None) -> MediaSingle:
+    def media(
+        self, page_id: str, attachment: Attachment, *, alt: str | None = None
+    ) -> MediaSingle:
         if attachment.file_id is None:
             raise InvalidArgument(f"Attachment {attachment.id} has no media file ID")
         return media(

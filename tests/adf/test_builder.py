@@ -32,7 +32,9 @@ def test_all_nodes(schema: Validator) -> None:
         a.blockquote(a.p("Quote")),
         a.code_block("x = 1", "python"),
         a.code_block(""),
-        a.expand("Details", a.table(a.tr(a.th("A"), a.th("B")), a.tr("1", a.td(a.p("2"))))),
+        a.expand(
+            "Details", a.table(a.tr(a.th("A"), a.th("B")), a.tr("1", a.td(a.p("2"))))
+        ),
         a.p(""),
     )
     data = document.model_dump()

@@ -22,7 +22,11 @@ class JiraClient(Client):
         dedupe_ttl: float = 30,
     ) -> None:
         super().__init__(
-            site=site, auth=auth, transport=transport, http_client=http_client, retry=retry
+            site=site,
+            auth=auth,
+            transport=transport,
+            http_client=http_client,
+            retry=retry,
         )
         api = API(self, "jira")
         self.meta = CreateMetaResource(api)

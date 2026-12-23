@@ -1,7 +1,13 @@
 import httpx2 as http
 import pytest
 
-from atlassify import BasicTokenAuth, HttpxTransport, JiraClient, RateLimited, RetryPolicy
+from atlassify import (
+    BasicTokenAuth,
+    HttpxTransport,
+    JiraClient,
+    RateLimited,
+    RetryPolicy,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -24,7 +30,9 @@ async def test_rate_limit_and_hooks() -> None:
         return http.Response(429, headers={"Retry-After": "42"})
 
     async with http.AsyncClient(transport=http.MockTransport(handler)) as client:
-        transport = HttpxTransport(client, on_request=on_request, on_response=on_response)
+        transport = HttpxTransport(
+            client, on_request=on_request, on_response=on_response
+        )
         async with JiraClient(
             site="example",
             auth=BasicTokenAuth("a", "b"),

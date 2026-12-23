@@ -1,7 +1,13 @@
 from collections.abc import Mapping, Sequence
 from typing import Any, Self, TypeGuard
 
-from pydantic import BaseModel, ConfigDict, ModelWrapValidatorHandler, PrivateAttr, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    ModelWrapValidatorHandler,
+    PrivateAttr,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
 
@@ -19,7 +25,10 @@ class RequestModel(BaseModel):
 
 class ResponseModel(BaseModel):
     model_config = ConfigDict(
-        extra="ignore", alias_generator=to_camel, validate_by_name=True, coerce_numbers_to_str=True
+        extra="ignore",
+        alias_generator=to_camel,
+        validate_by_name=True,
+        coerce_numbers_to_str=True,
     )
     _raw: dict[str, Any] = PrivateAttr(default_factory=dict)
 
@@ -32,6 +41,6 @@ class ResponseModel(BaseModel):
         return model
 
     @property
-    # smelt: ignore-next[typing/untyped-dict-return] -- The response as Atlassian sent it.
+    # smelt: ignore-next[typing/untyped-dict-return] -- The response as sent.
     def raw(self) -> dict[str, Any]:
         return self._raw

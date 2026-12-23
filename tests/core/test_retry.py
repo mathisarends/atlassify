@@ -28,7 +28,9 @@ retry_cases = pytest.mark.parametrize(
 
 
 @retry_cases
-async def test_network_failure(method: str, override: bool | None, attempts: int) -> None:
+async def test_network_failure(
+    method: str, *, override: bool | None, attempts: int
+) -> None:
     calls: list[http.Request] = []
     delays: list[float] = []
 
@@ -51,7 +53,9 @@ async def test_network_failure(method: str, override: bool | None, attempts: int
 
 
 @retry_cases
-async def test_server_error(method: str, override: bool | None, attempts: int) -> None:
+async def test_server_error(
+    method: str, *, override: bool | None, attempts: int
+) -> None:
     calls: list[http.Request] = []
     delays: list[float] = []
 
@@ -73,7 +77,8 @@ async def test_server_error(method: str, override: bool | None, attempts: int) -
 
 
 @pytest.mark.parametrize(
-    ("header", "attempts", "waited", "status"), [("2", 2, [2.0], 200), ("3600", 1, [], 429)]
+    ("header", "attempts", "waited", "status"),
+    [("2", 2, [2.0], 200), ("3600", 1, [], 429)],
 )
 async def test_retry_after_is_honored_up_to_the_limit(
     header: str, attempts: int, waited: list[float], status: int
@@ -86,7 +91,9 @@ async def test_retry_after_is_honored_up_to_the_limit(
 
     def handler(request: http.Request) -> http.Response:
         calls.append(request)
-        return http.Response(429 if len(calls) == 1 else 200, headers={"Retry-After": header})
+        return http.Response(
+            429 if len(calls) == 1 else 200, headers={"Retry-After": header}
+        )
 
     policy = RetryPolicy(max_retry_after_seconds=60, sleep=sleep)
     async with http.AsyncClient(transport=http.MockTransport(handler)) as client:

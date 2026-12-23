@@ -77,7 +77,9 @@ class API:
         response = await self.request("GET", path, params=params)
         data = response.json()
         if "next" in response.links:
-            data.setdefault("_links", {}).setdefault("next", response.links["next"]["url"])
+            data.setdefault("_links", {}).setdefault(
+                "next", response.links["next"]["url"]
+            )
         return Page.model_validate(data)
 
     async def request(

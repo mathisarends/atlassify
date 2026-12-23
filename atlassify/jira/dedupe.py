@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import Literal, Protocol
+from typing import Literal, Protocol, override
 
 from atlassify.core import InvalidArgument
 
@@ -19,23 +19,27 @@ class DedupeStrategy(Protocol):
     async def prepare(
         self, issue: IssueCreate, fingerprint: str, resolver: FieldResolver
     ) -> Fingerprint:
-        """Build a search predicate and the matching creation payload without mutating issue."""
+        """Build a search predicate and creation payload without mutating issue."""
         ...
 
 
 @dataclass(frozen=True, slots=True)
-class LabelFingerprint:
+class LabelFingerprint(DedupeStrategy):
+    @override
     async def prepare(
         self, issue: IssueCreate, fingerprint: str, resolver: FieldResolver
     ) -> Fingerprint:
         labels = list(dict.fromkeys([*issue.labels, fingerprint]))
-        return Fingerprint(f'labels = "{fingerprint}"', issue.model_copy(update={"labels": labels}))
+        return Fingerprint(
+            f'labels = "{fingerprint}"', issue.model_copy(update={"labels": labels})
+        )
 
 
 @dataclass(frozen=True, slots=True)
-class CustomFieldFingerprint:
+class CustomFieldFingerprint(DedupeStrategy):
     field: str
 
+    @override
     async def prepare(
         self, issue: IssueCreate, fingerprint: str, resolver: FieldResolver
     ) -> Fingerprint:
@@ -44,9 +48,13 @@ class CustomFieldFingerprint:
             metadata = await resolver.metadata(issue.project, issue.issue_type)
             key = resolver.field_id(metadata, key)
         custom = {**issue.custom_fields, key: fingerprint}
-        phrase_search = f'cf[{key.removeprefix("customfield_")}] ~ "\\"{fingerprint}\\""'
+        phrase_search = (
+            f'cf[{key.removeprefix("customfield_")}] ~ "\\"{fingerprint}\\""'
+        )
         return Fingerprint(
-            phrase_search, issue.model_copy(update={"custom_fields": custom}), verify_field=key
+            phrase_search,
+            issue.model_copy(update={"custom_fields": custom}),
+            verify_field=key,
         )
 
 

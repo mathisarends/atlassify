@@ -41,7 +41,9 @@ REPORT = """
 
 
 async def main() -> None:
-    auth = BasicTokenAuth(os.environ["ATLASSIFY_EMAIL"], os.environ["ATLASSIFY_API_TOKEN"])
+    auth = BasicTokenAuth(
+        os.environ["ATLASSIFY_EMAIL"], os.environ["ATLASSIFY_API_TOKEN"]
+    )
     body = adf.from_markdown(REPORT)
     async with Atlassian(site="example", auth=auth) as atl:
         issue = await atl.jira.issues.create(
@@ -53,7 +55,9 @@ async def main() -> None:
                 custom_fields={"Severity": "High"},
             )
         )
-        await atl.jira.attachments.upload(issue.key, [Path("cart.png"), Path("session.mp4")])
+        await atl.jira.attachments.upload(
+            issue.key, [Path("cart.png"), Path("session.mp4")]
+        )
         page = await atl.confluence.pages.upsert("DOCS", "Checkout report", body)
         print(atl.jira.issues.web_url(issue.key), atl.confluence.pages.web_url(page))
 
@@ -108,7 +112,9 @@ async def comment_with_screenshot(atl: Atlassian, key: str, png: bytes) -> None:
     [shot] = await atl.jira.attachments.upload(key, [Upload("cart.png", png)])
     figure = await atl.jira.attachments.media(shot)
     text = "The coupon field is below the fold.\n\n![Cart](cart.png)"
-    await atl.jira.issues.add_comment(key, adf.from_markdown(text, media={"cart.png": figure}))
+    await atl.jira.issues.add_comment(
+        key, adf.from_markdown(text, media={"cart.png": figure})
+    )
 ```
 
 ## OAuth for customer sites

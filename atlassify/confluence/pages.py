@@ -4,8 +4,14 @@ from pydantic import ConfigDict
 from pydantic.alias_generators import to_camel
 
 from atlassify.adf import Doc
-from atlassify.core import API, Conflict, CursorPaginator, RequestModel, segment
-from atlassify.core import Page as PageData
+from atlassify.core import (
+    API,
+    Conflict,
+    CursorPaginator,
+    Page as PageData,
+    RequestModel,
+    segment,
+)
 
 from .models import Page, PageCreate, PageUpdate, SearchResult, Space
 from .spaces import SpacesResource
@@ -49,11 +55,14 @@ class PagesResource:
         match = await self.find(space_id, title)
         if match is None:
             return await self.create(
-                PageCreate(space_id=space_id, title=title, body=body, parent_id=parent_id)
+                PageCreate(
+                    space_id=space_id, title=title, body=body, parent_id=parent_id
+                )
             )
         number = match.version.number + 1 if match.version is not None else None
         return await self.update(
-            match.id, PageUpdate(title=title, body=body, parent_id=parent_id, version=number)
+            match.id,
+            PageUpdate(title=title, body=body, parent_id=parent_id, version=number),
         )
 
     async def _space_id(self, space: str | Space) -> str:
@@ -105,7 +114,10 @@ class PagesResource:
             space_id=page.space_id,
         )
         response = await self._api.request(
-            "POST", _PAGES, json=payload.model_dump(exclude_none=True), idempotent=idempotent
+            "POST",
+            _PAGES,
+            json=payload.model_dump(exclude_none=True),
+            idempotent=idempotent,
         )
         return Page.model_validate(response.json())
 
@@ -131,18 +143,24 @@ class PagesResource:
             id=page_id,
             version=_NextVersion(number=number, message=page.message),
         )
-        response = await self._api.request("PUT", path, json=payload.model_dump(exclude_none=True))
+        response = await self._api.request(
+            "PUT", path, json=payload.model_dump(exclude_none=True)
+        )
         return Page.model_validate(response.json())
 
     async def get(self, page_id: str, *, body: bool = False) -> Page:
         params = {"body-format": "atlas_doc_format"} if body else None
-        response = await self._api.request("GET", f"{_PAGES}/{segment(page_id)}", params=params)
+        response = await self._api.request(
+            "GET", f"{_PAGES}/{segment(page_id)}", params=params
+        )
         return Page.model_validate(response.json())
 
     def children(self, page_id: str, *, limit: int = 50) -> AsyncIterator[Page]:
         path = f"{_PAGES}/{segment(page_id)}/children"
 
         async def fetch(query: str | None) -> PageData:
-            return await self._api.page(path, params={"limit": limit} if query is None else query)
+            return await self._api.page(
+                path, params={"limit": limit} if query is None else query
+            )
 
         return aiter(CursorPaginator(fetch, Page.model_validate))

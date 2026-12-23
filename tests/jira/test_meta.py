@@ -41,7 +41,11 @@ async def test_meta_offset_and_expiry(
     ],
 )
 async def test_local_validation(
-    atl: Atlassian, server: Server, ticket: IssueCreate, custom: dict[str, str], message: str
+    atl: Atlassian,
+    server: Server,
+    ticket: IssueCreate,
+    custom: dict[str, str],
+    message: str,
 ) -> None:
     server.queue("jira/fields")
     data = ticket.model_copy(update={"issue_type": "1", "custom_fields": custom})

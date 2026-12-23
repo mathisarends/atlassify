@@ -34,7 +34,9 @@ def test_builder_nodes() -> None:
     document = adf.doc(
         adf.panel("warning", adf.p("Careful")),
         adf.expand("Details", adf.p("Hidden"), adf.table(adf.tr("a", "b"))),
-        adf.p(adf.status("New"), " ", adf.mention("1", "@Ann"), adf.hard_break(), "next"),
+        adf.p(
+            adf.status("New"), " ", adf.mention("1", "@Ann"), adf.hard_break(), "next"
+        ),
         adf.media("file-1", alt="shot"),
     )
     assert adf.to_markdown(document) == "\n\n".join(
@@ -47,7 +49,9 @@ def test_builder_nodes() -> None:
     )
 
 
-def test_models_and_json_render_identically_with_zero_start_and_optional_attributes() -> None:
+def test_models_and_json_render_identically_with_zero_start_and_optional_attributes() -> (
+    None
+):
     document = adf.doc(adf.ol("Zero", "One", start=0), adf.code_block("pass"))
     expected = "0. Zero\n1. One\n\n```\npass\n```"
     assert adf.to_markdown(document) == expected
@@ -144,7 +148,10 @@ def test_nodes_without_a_model_keep_their_text() -> None:
                     {
                         "type": "layoutColumn",
                         "content": [
-                            {"type": "paragraph", "content": [{"type": "text", "text": "column"}]}
+                            {
+                                "type": "paragraph",
+                                "content": [{"type": "text", "text": "column"}],
+                            }
                         ],
                     }
                 ],

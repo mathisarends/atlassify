@@ -22,7 +22,7 @@
 - Jira system fields on create, projects, users, transitions, issue links,
   comment reads and browser links. Confluence space list, CQL search and
   browser links.
-- Development checks use Smelt 0.33.0. Module names keep at most two
+- Development checks use Smelt 0.34.0. Module names keep at most two
   underscore-separated parts and no shared prefix among imported siblings.
   Pydantic unions discriminate on `type`, and frozen models hold no mutable
   collections. Duplicate string enums, repeated `Annotated` parameters and
@@ -50,7 +50,9 @@ These changes affect installations from GitHub before this version.
 
   ```python
   oauth.authorization_url(client_id, redirect_uri, scopes, state)  # before
-  oauth.authorization_url(client_id, redirect_uri=redirect_uri, scopes=scopes, state=state)  # after
+  oauth.authorization_url(
+      client_id, redirect_uri=redirect_uri, scopes=scopes, state=state
+  )  # after
   ```
 
 - `InMemoryTokenStore`, `OAuth3LO`, `TenantLocks`, `TokenStore` and `Tokens` left
@@ -74,6 +76,14 @@ These changes affect installations from GitHub before this version.
   ```python
   Text(type="text", text="a")  # before, now rejected by type checkers
   Text(text="a")  # after
+  ```
+
+- `adf.from_markdown` no longer accepts `media=None`. Omit the argument or pass
+  an empty mapping.
+
+  ```python
+  adf.from_markdown(text, media=None)  # before
+  adf.from_markdown(text)  # after
   ```
 
 - `API.page` and the fetch functions of `OffsetPaginator`, `TokenPaginator` and
