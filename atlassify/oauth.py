@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from contextlib import AbstractAsyncContextManager
 from time import time
-from typing import Any, Protocol
+from typing import Any, Protocol, override
 from urllib.parse import urlencode
 from weakref import WeakValueDictionary
 
@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .core import (
     AuthenticationFailed,
+    AuthStrategy,
     HttpxTransport,
     InvalidArgument,
     Product,
@@ -185,7 +186,7 @@ async def accessible_resources(
     ]
 
 
-class OAuth3LO:
+class OAuth3LO(AuthStrategy):
     def __init__(
         self,
         *,
@@ -207,6 +208,7 @@ class OAuth3LO:
         self._retry = retry
         self._cached: Tokens | None = None
 
+    @override
     def base_url(self, product: Product, site: str | None) -> str:
         return gateway_url(product, self.cloud_id)
 
@@ -246,12 +248,14 @@ class OAuth3LO:
     def _fresh(self, tokens: Tokens) -> bool:
         return time() + self._refresh_skew < tokens.expires_at
 
+    @override
     async def sign(self, request: httpx2.Request, transport: Transport) -> None:
         tokens = self._cached
         if tokens is None or not self._fresh(tokens):
             tokens = await self._current(request, transport)
         request.headers["Authorization"] = f"Bearer {tokens.access_token}"
 
+    @override
     async def on_unauthorized(self, request: httpx2.Request, transport: Transport) -> bool:
         tokens = await self._current(request, transport, rejected=request.headers["Authorization"])
         request.headers["Authorization"] = f"Bearer {tokens.access_token}"

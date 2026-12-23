@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import Literal, Protocol
+from typing import Literal, Protocol, override
 
 from atlassify.core import InvalidArgument
 
@@ -24,7 +24,8 @@ class DedupeStrategy(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class LabelFingerprint:
+class LabelFingerprint(DedupeStrategy):
+    @override
     async def prepare(
         self, issue: IssueCreate, fingerprint: str, resolver: FieldResolver
     ) -> Fingerprint:
@@ -33,9 +34,10 @@ class LabelFingerprint:
 
 
 @dataclass(frozen=True, slots=True)
-class CustomFieldFingerprint:
+class CustomFieldFingerprint(DedupeStrategy):
     field: str
 
+    @override
     async def prepare(
         self, issue: IssueCreate, fingerprint: str, resolver: FieldResolver
     ) -> Fingerprint:

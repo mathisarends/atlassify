@@ -1,6 +1,6 @@
 import re
 from base64 import b64encode
-from typing import Literal, Protocol
+from typing import Literal, Protocol, override
 from urllib.parse import quote, urlsplit
 
 import httpx2
@@ -43,11 +43,12 @@ class AuthStrategy(Protocol):
         ...
 
 
-class BasicTokenAuth:
+class BasicTokenAuth(AuthStrategy):
     def __init__(self, email: str, api_token: str, *, cloud_id: str | None = None) -> None:
         self._authorization = "Basic " + b64encode(f"{email}:{api_token}".encode()).decode()
         self._cloud_id = cloud_id
 
+    @override
     def base_url(self, product: Product, site: str | None) -> str:
         if self._cloud_id is not None:
             return gateway_url(product, self._cloud_id)
@@ -58,8 +59,10 @@ class BasicTokenAuth:
             )
         return f"https://{slug}.atlassian.net"
 
+    @override
     async def sign(self, request: httpx2.Request, transport: Transport) -> None:
         request.headers["Authorization"] = self._authorization
 
+    @override
     async def on_unauthorized(self, request: httpx2.Request, transport: Transport) -> bool:
         return False

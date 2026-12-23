@@ -125,15 +125,15 @@ def _block(node: _RenderNode) -> list[str]:
 
 def _numbers(node: _RenderNode) -> list[str]:
     start = node.attrs.order
-    return _items(node, lambda index, item: f"{start + index}. ")
+    return _items(node, lambda index, _item: f"{start + index}. ")
 
 
 def _bullets(node: _RenderNode) -> list[str]:
-    return _items(node, lambda index, item: "- ")
+    return _items(node, lambda _index, _item: "- ")
 
 
 def _tasks(node: _RenderNode) -> list[str]:
-    def marker(index: int, item: _RenderNode) -> str:
+    def marker(_index: int, item: _RenderNode) -> str:
         return "- [x] " if item.attrs.state == "DONE" else "- [ ] "
 
     return _items(node, marker)
@@ -247,11 +247,11 @@ def _marked(node: _RenderNode) -> str:
     return lead + core + text[len(text.rstrip()) :]
 
 
-def _break(node: _RenderNode) -> str:
+def _break(_node: _RenderNode) -> str:
     return "\n"
 
 
-def _rule(node: _RenderNode) -> list[str]:
+def _rule(_node: _RenderNode) -> list[str]:
     return ["---"]
 
 
